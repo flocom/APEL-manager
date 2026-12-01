@@ -125,11 +125,12 @@ const BANK_LABEL = "Crédit Mutuel";
  * libellé, justificatif — se complète après coup sur l'écriture validée (voir
  * `updateAccountingEntry`), chaque modification étant consignée au journal.
  *
- * La contrepartie : un import qui a créé des écritures ne s'annule plus, et
- * une écriture importée ne se rattache plus après coup à une écriture déjà
- * saisie (`undoBankImport`, `relinkImportedEntry` : tous deux supprimeraient
- * une écriture validée). Les doublons se tranchent donc pendant l'import, où
- * ils sont soumis au trésorier.
+ * Un import reste annulable tant qu'aucune de ses écritures n'a été complétée
+ * (`undoBankImport`) : se tromper de relevé ne doit pas obliger à passer des
+ * écritures correctives une à une. En revanche, une écriture importée ne se
+ * rattache plus après coup à une écriture déjà saisie (`relinkImportedEntry`
+ * ne vaut que pour les anciens brouillons) : les doublons se tranchent
+ * pendant l'import, où ils sont soumis au trésorier.
  */
 const STATUT_DES_ECRITURES_IMPORTEES = "posted" as const;
 
@@ -1737,13 +1738,17 @@ async function importSummaries(
       createdAt: bankStatementImports.createdAt,
       createdByName: users.name,
       // Même règle que `undoBankImport` : annulable tant qu'aucune écriture
-      // créée par l'import (ni sa miroir en caisse) n'a été validée.
+      // validée créée par l'import (ni sa miroir en caisse) n'a été complétée
+      // ou rapprochée d'une cotisation.
       canUndo: sql<boolean>`not exists (
         select 1 from ${bankStatementLines} l
         join ${accountingEntries} e on e.id = l.entry_id or e.id = l.cash_entry_id
         where l.import_id = ${bankStatementImports.id}
           and (l.decision = 'imported' or e.id = l.cash_entry_id)
           and e.status = 'posted'
+          and (e.version > 0 or exists (
+            select 1 from ${membershipPayments} p where p.entry_id = e.id
+          ))
       )`,
     })
     .from(bankStatementImports)
@@ -1775,16 +1780,25 @@ export async function listBankStatementImports(
 }
 
 /**
- * Annule un import : supprime les brouillons qu'il a créés (et leurs
- * miroirs en caisse), puis ses lignes — ses opérations redeviennent
- * importables. Refusé dès qu'une de ces écritures est validée : une écriture
- * validée ne se supprime pas. Les écritures seulement rattachées (`linked`)
- * existaient avant l'import : elles restent intactes. Le numéro de compte
- * appris au passage reste sur le compte : il est toujours juste.
+ * Annule un import : supprime les écritures qu'il a créées (et leurs miroirs
+ * en caisse), puis ses lignes — ses opérations redeviennent importables. Les
+ * écritures seulement rattachées (`linked`) existaient avant l'import : elles
+ * restent intactes. Le numéro de compte appris au passage reste sur le
+ * compte : il est toujours juste.
  *
- * Depuis que l'import valide d'office les écritures qu'il crée, seuls restent
- * annulables les imports qui n'en ont créé aucune (opérations rattachées ou
- * écartées) et ceux d'avant, dont les brouillons n'ont pas été validés.
+ * C'est la seule voie par laquelle une écriture validée se supprime, et elle
+ * est étroite. L'import valide d'office ce qu'il crée : sans annulation, un
+ * relevé importé par erreur (le mauvais mois, le mauvais compte) ne se
+ * rattraperait que par autant d'écritures correctives. L'annulation défait
+ * donc l'import tel qu'il a été fait, et rien de plus : elle est refusée dès
+ * qu'une de ses écritures validées a été retouchée depuis — complétée
+ * (catégorie, libellé, justificatif : sa version n'est plus celle de
+ * l'import) ou rapprochée d'une cotisation. À partir de là, quelqu'un a
+ * travaillé sur ces écritures, et les supprimer en bloc effacerait ce
+ * travail ; elles se corrigent une à une.
+ *
+ * Les brouillons des imports d'avant la validation d'office restent
+ * supprimables, retouchés ou non, comme n'importe quel brouillon.
  */
 export async function undoBankImport(id: string, actor: AuditActor) {
   return db.transaction(async (tx) => {
@@ -1841,17 +1855,39 @@ export async function undoBankImport(id: string, actor: AuditActor) {
             label: accountingEntries.label,
             occurredAt: accountingEntries.occurredAt,
             attachmentUrl: accountingEntries.attachmentUrl,
+            version: accountingEntries.version,
           })
           .from(accountingEntries)
           .where(inArray(accountingEntries.id, entryIds))
           .orderBy(accountingEntries.id)
           .for("update")
       : [];
-    const posted = entries.filter((entry) => entry.status === "posted").length;
-    if (posted) {
+    // Une écriture validée retouchée depuis l'import : sa version a bougé
+    // (elle a été complétée, ou validée à la main s'il s'agit d'un ancien
+    // brouillon), ou une cotisation lui a été rapprochée.
+    const validees = entries.filter((entry) => entry.status === "posted");
+    const rapprochees = validees.length
+      ? new Set(
+          (
+            await tx
+              .selectDistinct({ entryId: membershipPayments.entryId })
+              .from(membershipPayments)
+              .where(
+                inArray(
+                  membershipPayments.entryId,
+                  validees.map((entry) => entry.id),
+                ),
+              )
+          ).map((row) => row.entryId),
+        )
+      : new Set<string>();
+    const retouchees = validees.filter(
+      (entry) => entry.version > 0 || rapprochees.has(entry.id),
+    ).length;
+    if (retouchees) {
       throw new HttpError(
         409,
-        `${posted} écriture${posted > 1 ? "s" : ""} de ce relevé ${posted > 1 ? "ont" : "a"} déjà été validée${posted > 1 ? "s" : ""} : l’import ne peut plus être annulé. Corrigez les écritures une à une.`,
+        `${retouchees} écriture${retouchees > 1 ? "s" : ""} de ce relevé ${retouchees > 1 ? "ont" : "a"} été complétée${retouchees > 1 ? "s" : ""} depuis l’import (catégorie, libellé, justificatif ou cotisation) : l’import ne peut plus être annulé. Corrigez les écritures une à une.`,
       );
     }
 
@@ -1871,30 +1907,38 @@ export async function undoBankImport(id: string, actor: AuditActor) {
       );
     }
     if (entries.length) {
+      // Toutes verrouillées plus haut, et toutes vérifiées : des brouillons,
+      // ou des écritures validées que personne n'a retouchées.
       await tx.delete(accountingEntries).where(
-        and(
-          inArray(
-            accountingEntries.id,
-            entries.map((entry) => entry.id),
-          ),
-          eq(accountingEntries.status, "draft"),
+        inArray(
+          accountingEntries.id,
+          entries.map((entry) => entry.id),
         ),
       );
     }
 
-    // Le trésorier a pu retoucher ces brouillons depuis l'import (libellé,
-    // catégorie, pièce jointe) : le journal dit lesquels ont disparu, dans
-    // la trace de l'annulation et dans l'historique de chaque écriture,
-    // comme une suppression à la main.
+    // Le journal dit quelles écritures ont disparu, dans la trace de
+    // l'annulation et dans l'historique de chacune. Pour une écriture
+    // validée, il en garde tout ce qui faisait le mouvement : c'est la seule
+    // trace qui en reste, avec le PDF du relevé.
     for (const entry of entries) {
       await recordAudit(
         actor,
-        "accounting.delete_draft",
+        entry.status === "posted"
+          ? "accounting.delete_imported"
+          : "accounting.delete_draft",
         "accounting_entry",
         entry.id,
         {
           type: entry.type,
           amountCents: entry.amountCents,
+          ...(entry.status === "posted"
+            ? {
+                entryStatus: "posted",
+                label: entry.label,
+                occurredAt: entry.occurredAt.toISOString(),
+              }
+            : {}),
           source: "bank_import_undo",
           importId: id,
         },
@@ -1916,6 +1960,7 @@ export async function undoBankImport(id: string, actor: AuditActor) {
           id: entry.id,
           type: entry.type,
           amountCents: entry.amountCents,
+          status: entry.status,
         })),
         lines: lines.length,
       },

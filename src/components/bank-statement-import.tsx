@@ -803,7 +803,7 @@ export function BankStatementImport({
       });
       toast(
         pendingUndo.importedCount > 0
-          ? "Import annulé : ses brouillons ont été supprimés."
+          ? "Import annulé : ses écritures ont été supprimées."
           : "Import annulé : ses opérations pourront être réimportées.",
       );
       setPendingUndo(null);
@@ -1017,11 +1017,11 @@ function undoDescription(summary: BankImportSummary) {
     ? `du ${frDay(summary.statementDate)}`
     : `du ${frDay(summary.periodStart)} au ${frDay(summary.periodEnd)}`;
   // Un import qui n'a fait que rattacher ou écarter des opérations n'a créé
-  // aucun brouillon : « 0 brouillon sera supprimé » ne voudrait rien dire.
+  // aucune écriture : « 0 écriture sera supprimée » ne voudrait rien dire.
   if (summary.importedCount === 0) {
     return `L’import du relevé ${statement} n’a créé aucune écriture : ses décisions (opérations rattachées ou écartées) seront effacées, et ses opérations pourront être réimportées. Les écritures existantes qui lui avaient été rattachées ne sont pas modifiées.`;
   }
-  return `${plural(summary.importedCount, "brouillon créé", "brouillons créés")} par l’import du relevé ${statement} ${summary.importedCount > 1 ? "seront supprimés" : "sera supprimé"}, et ses opérations pourront être réimportées. Les écritures existantes qui lui avaient été rattachées ne sont pas modifiées.`;
+  return `${plural(summary.importedCount, "écriture créée", "écritures créées")} par l’import du relevé ${statement} ${summary.importedCount > 1 ? "seront supprimées" : "sera supprimée"}, avec ${summary.importedCount > 1 ? "leur" : "son"} éventuel mouvement de caisse, et ses opérations pourront être réimportées. La trésorerie et les totaux en tiendront compte aussitôt. Les écritures existantes qui lui avaient été rattachées ne sont pas modifiées.`;
 }
 
 /**
@@ -2205,7 +2205,7 @@ function CashMovement({
  * « brouillon ou validée », donc plus rien d'autre pour l'annoncer.
  */
 const AUTO_POSTED_HELP =
-  "Les écritures sont validées d’office, le relevé faisant foi : vous pourrez encore compléter leur catégorie, leur libellé et leur justificatif, mais plus annuler l’import.";
+  "Les écritures sont validées d’office, le relevé faisant foi : vous pourrez encore compléter leur catégorie, leur libellé et leur justificatif. L’import reste annulable tant qu’aucune de ses écritures n’a été complétée.";
 
 function ReviewFooter({
   summary,
@@ -2498,7 +2498,7 @@ function PastImports({
                 </Button>
               ) : item.importedCount > 0 ? (
                 <span className="text-xs text-slate-400">
-                  Écritures validées : non annulable
+                  Écritures complétées : non annulable
                 </span>
               ) : null}
             </div>

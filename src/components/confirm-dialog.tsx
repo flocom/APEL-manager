@@ -1,6 +1,6 @@
 "use client";
 
-import { TriangleAlert, X } from "lucide-react";
+import { CircleCheck, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui";
@@ -11,6 +11,7 @@ export function ConfirmDialog({
   description,
   confirmLabel = "Confirmer",
   loading = false,
+  tone = "danger",
   children,
   onConfirm,
   onCancel,
@@ -20,6 +21,12 @@ export function ConfirmDialog({
   description: string;
   confirmLabel?: string;
   loading?: boolean;
+  /**
+   * `danger` (par défaut) : on supprime ou on défait. `primary` : un geste
+   * qui engage sans rien détruire — valider des écritures —, pour lequel le
+   * rouge et le triangle d'alerte crieraient au loup.
+   */
+  tone?: "danger" | "primary";
   /**
    * De quoi compléter la décision avant de la prendre — un motif à joindre,
    * une case à cocher. Rare : un dialogue de confirmation qui demande à
@@ -80,8 +87,18 @@ export function ConfirmDialog({
         >
           <X className="h-5 w-5" />
         </button>
-        <span className="grid h-12 w-12 place-items-center rounded-xl bg-coral-700 text-white">
-          <TriangleAlert className="h-6 w-6" aria-hidden="true" />
+        <span
+          className={
+            tone === "danger"
+              ? "grid h-12 w-12 place-items-center rounded-xl bg-coral-700 text-white"
+              : "grid h-12 w-12 place-items-center rounded-xl bg-brand-700 text-white"
+          }
+        >
+          {tone === "danger" ? (
+            <TriangleAlert className="h-6 w-6" aria-hidden="true" />
+          ) : (
+            <CircleCheck className="h-6 w-6" aria-hidden="true" />
+          )}
         </span>
         <h2
           id="confirm-dialog-title"
@@ -109,7 +126,7 @@ export function ConfirmDialog({
           </Button>
           <Button
             type="button"
-            variant="danger"
+            variant={tone === "danger" ? "danger" : "primary"}
             loading={loading}
             onClick={onConfirm}
           >

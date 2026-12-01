@@ -727,6 +727,106 @@ export async function updateAccountingEntry(
   return entry;
 }
 
+/**
+ * Valide d'un coup tous les brouillons.
+ *
+ * Valider une écriture ne demande rien de plus que de l'avoir saisie — ni
+ * catégorie, ni justificatif, qui se complètent après coup. Les valider une à
+ * une n'apportait donc qu'autant de clics : une saisie de fin de mois, un
+ * rattrapage de cotisations, d'anciens brouillons d'import se valident ici en
+ * une fois. Tant qu'elles restent au brouillon, ces écritures ne comptent
+ * nulle part — ni dans la trésorerie, ni dans les totaux, ni dans le bilan de
+ * l'année.
+ *
+ * Mêmes règles qu'une validation à la main, pour chaque écriture : elle est
+ * verrouillée, son événement aussi (une suppression en cours de cet événement
+ * passe avant ou attend, voir `deleteEvent`), sa version avance, et le journal
+ * garde une ligne par écriture — on doit pouvoir retrouver quand et par qui
+ * chacune a été validée, pas seulement qu'un lot l'a été.
+ */
+export async function postAllDraftEntries(
+  actor: AuditActor,
+): Promise<{ count: number; incomeCents: number; expenseCents: number }> {
+  return db.transaction(async (tx) => {
+    const brouillons = await tx
+      .select({
+        id: accountingEntries.id,
+        type: accountingEntries.type,
+        amountCents: accountingEntries.amountCents,
+        eventId: accountingEntries.eventId,
+      })
+      .from(accountingEntries)
+      .where(eq(accountingEntries.status, "draft"))
+      .orderBy(accountingEntries.id)
+      .for("update");
+    if (brouillons.length === 0) {
+      return { count: 0, incomeCents: 0, expenseCents: 0 };
+    }
+
+    // Dans un ordre fixe, pour que deux validations en lot simultanées ne
+    // s'attendent pas l'une l'autre.
+    const evenements = [
+      ...new Set(
+        brouillons
+          .map((ecriture) => ecriture.eventId)
+          .filter((id): id is string => id !== null),
+      ),
+    ].sort();
+    for (const eventId of evenements) {
+      await validateReferences({ eventId }, tx);
+    }
+
+    const now = new Date();
+    const validees = await tx
+      .update(accountingEntries)
+      .set({
+        status: "posted",
+        version: sql`${accountingEntries.version} + 1`,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          inArray(
+            accountingEntries.id,
+            brouillons.map((ecriture) => ecriture.id),
+          ),
+          eq(accountingEntries.status, "draft"),
+        ),
+      )
+      .returning({ id: accountingEntries.id });
+
+    const faites = new Set(validees.map((ecriture) => ecriture.id));
+    let incomeCents = 0;
+    let expenseCents = 0;
+    for (const ecriture of brouillons) {
+      if (!faites.has(ecriture.id)) continue;
+      if (ecriture.type === "income") incomeCents += ecriture.amountCents;
+      else expenseCents += ecriture.amountCents;
+      await recordAudit(
+        actor,
+        "accounting.update",
+        "accounting_entry",
+        ecriture.id,
+        {
+          changedFields: ["status"],
+          status: { from: "draft", to: "posted" },
+          source: "validation_en_lot",
+        },
+        tx,
+      );
+    }
+    await recordAudit(
+      actor,
+      "accounting.post_all",
+      "accounting_entry",
+      undefined,
+      { count: validees.length, incomeCents, expenseCents },
+      tx,
+    );
+    return { count: validees.length, incomeCents, expenseCents };
+  });
+}
+
 /** « Frais bancaires » et « frais  BANCAIRES » sont la même catégorie. */
 function nomDeCategorie(name: string) {
   return name
