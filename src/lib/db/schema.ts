@@ -1023,9 +1023,9 @@ export const bankStatementImports = pgTable(
  * traitée n'est jamais importée deux fois, même si le relevé est redéposé.
  * Garder aussi les lignes écartées, c'est ne pas reposer la question.
  *
- * L'écriture n'est jamais modifiée par ce rattachement : une écriture validée
- * est immuable. La suppression d'un brouillon importé laisse la ligne, sans
- * écriture.
+ * L'écriture n'est jamais modifiée par ce rattachement : le mouvement d'une
+ * écriture validée (montant, date, sens, compte) ne change plus. La
+ * suppression d'un brouillon importé laisse la ligne, sans écriture.
  */
 export const bankStatementLines = pgTable(
   "bank_statement_lines",
@@ -1463,6 +1463,60 @@ export const communicationSupports = pgTable("communication_supports", {
 });
 
 /**
+ * Le bilan d'une année scolaire, tel qu'il est présenté à l'assemblée
+ * générale : un par année.
+ *
+ * `content` ne porte que ce que le bureau écrit — titre, édito, temps forts,
+ * projets. Les chiffres, eux, ne sont pas recopiés : ils sont relus dans les
+ * événements, les adhésions et la comptabilité à chaque affichage, pour qu'une
+ * écriture validée la veille de l'assemblée y figure.
+ *
+ * `frozenData` est l'exception voulue : une fois l'assemblée tenue, le bureau
+ * fige les chiffres présentés. Sans cela, une écriture saisie en retard
+ * changerait après coup le document que les adhérents ont vu et approuvé.
+ *
+ * Les deux documents JSON sont validés par l'application. Les photos qu'ils
+ * citent (`/api/uploads/media-…`) sont retrouvées par le balayage général des
+ * références : le nettoyage des orphelins ne les supprime pas.
+ */
+export const annualReviews = pgTable(
+  "annual_reviews",
+  {
+    /** Année scolaire au format 2025-2026. */
+    schoolYear: text("school_year").primaryKey(),
+    content: jsonb("content")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    /** Chiffres arrêtés par le bureau ; nul tant qu'ils suivent les données. */
+    frozenData: jsonb("frozen_data").$type<Record<string, unknown>>(),
+    frozenAt: timestamp("frozen_at", { withTimezone: true }),
+    /** Compteur d'édition (verrou optimiste). */
+    version: integer("version").notNull().default(0),
+    updatedBy: uuid("updated_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => ({
+    schoolYearCheck: check(
+      "annual_reviews_school_year_check",
+      sql`${t.schoolYear} ~ '^[0-9]{4}-[0-9]{4}$'`,
+    ),
+    /** Des chiffres figés ont une date, et inversement. */
+    frozenCheck: check(
+      "annual_reviews_frozen_check",
+      sql`(${t.frozenData} is null) = (${t.frozenAt} is null)`,
+    ),
+  }),
+);
+
+/**
  * Ce qu'une écriture comptable couvre en cotisations, adhérent par adhérent.
  *
  * Une table de liaison, et non une colonne `member_id` sur l'écriture, parce
@@ -1471,8 +1525,8 @@ export const communicationSupports = pgTable("communication_supports", {
  * remise de chèques en banque fait de même. Une écriture couvre donc N
  * adhérents, chacun pour sa part.
  *
- * L'affectation reste modifiable sur une écriture validée, alors que
- * l'écriture elle-même est immuable — et ce n'est pas une entorse : rattacher
+ * L'affectation reste modifiable sur une écriture validée, alors que son
+ * mouvement ne change plus — et ce n'est pas une entorse : rattacher
  * une adhésion ne change ni le montant, ni la date, ni le compte. C'est la
  * marque de rapprochement qu'on porte en face d'une ligne de relevé, une fois
  * qu'on a compris à quoi elle correspond.
@@ -2125,6 +2179,7 @@ export type NewOAuthAuthorizationCode =
   typeof oauthAuthorizationCodes.$inferInsert;
 export type OAuthToken = typeof oauthTokens.$inferSelect;
 export type NewOAuthToken = typeof oauthTokens.$inferInsert;
+export type AnnualReview = typeof annualReviews.$inferSelect;
 export type AuditLog = typeof auditLogs.$inferSelect;
 export type NewAuditLog = typeof auditLogs.$inferInsert;
 export type Role = (typeof roleEnum.enumValues)[number];

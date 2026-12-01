@@ -50,7 +50,7 @@ const SETTINGS_ID = "default";
 // ---------------------------------------------------------------------------
 
 /** Le fichier du logo, pour en tirer la palette ; null s'il est externe ou absent. */
-async function logoBytes(logoUrl: string | null): Promise<Buffer | null> {
+export async function logoBytes(logoUrl: string | null): Promise<Buffer | null> {
   if (!logoUrl) return null;
   const id = storedUploadIdFromUrl(logoUrl, "branding");
   if (!id) return null;

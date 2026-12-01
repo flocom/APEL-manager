@@ -777,7 +777,6 @@ export const bankImportCommitSchema = z
   .object({
     bank: bankImportBank,
     token: z.string().regex(/^[0-9a-f]{64}$/, "Analyse invalide : relancez-la."),
-    status: z.enum(["draft", "posted"]),
     statements: z
       .array(
         bankStatementFile

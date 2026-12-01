@@ -36,7 +36,14 @@ export function middleware(request: NextRequest) {
   // sur ses propres scripts (amorçage, données de rendu, morceaux du bundle).
   headers.set("content-security-policy", csp);
 
-  if (pathname === "/dashboard" || pathname.startsWith("/dashboard/")) {
+  // Le bilan projeté (`/bilan/…`) est une page gardée hors du tableau de
+  // bord : ouverte sans session le soir de l'assemblée, elle doit ramener au
+  // bilan une fois connecté, pas à l'accueil.
+  if (
+    pathname === "/dashboard" ||
+    pathname.startsWith("/dashboard/") ||
+    pathname.startsWith("/bilan/")
+  ) {
     headers.set(REQUESTED_PATH_HEADER, cheminDemande(request));
   } else {
     // Seules les pages gardées s'en servent ; ailleurs, une valeur envoyée

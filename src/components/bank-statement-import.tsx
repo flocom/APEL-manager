@@ -202,7 +202,6 @@ export function BankStatementImport({
     Record<string, string>
   >({});
   const [choices, setChoices] = useState<Record<string, LineChoice>>({});
-  const [entryStatus, setEntryStatus] = useState<"draft" | "posted">("draft");
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [result, setResult] = useState<BankImportCommitResult | null>(null);
   const [pendingUndo, setPendingUndo] = useState<BankImportSummary | null>(
@@ -706,7 +705,6 @@ export function BankStatementImport({
     return {
       bank,
       token: analysis.token,
-      status: entryStatus,
       statements,
       decisions,
     };
@@ -793,7 +791,6 @@ export function BankStatementImport({
     setSectionAccounts({});
     setConflict(null);
     setResult(null);
-    setEntryStatus("draft");
     setStep("files");
   }
 
@@ -961,8 +958,6 @@ export function BankStatementImport({
               <ReviewFooter
                 summary={summary}
                 blocker={blocker}
-                status={entryStatus}
-                onStatus={setEntryStatus}
                 busy={busy}
                 committing={phase === "committing"}
                 progress={progress}
@@ -992,7 +987,6 @@ export function BankStatementImport({
         {step === "done" && result && (
           <ResultStep
             result={result}
-            status={entryStatus}
             onRestart={restart}
             onClose={onClose}
           />
@@ -2206,50 +2200,16 @@ function CashMovement({
   );
 }
 
-const STATUS_OPTIONS = [
-  ["draft", "Brouillons (à vérifier)"],
-  ["posted", "Validées"],
-] as const;
-
-function StatusChoice({
-  name,
-  status,
-  onStatus,
-  className,
-}: {
-  name: string;
-  status: "draft" | "posted";
-  onStatus: (status: "draft" | "posted") => void;
-  className?: string;
-}) {
-  return (
-    <fieldset className={cn("flex-wrap items-center gap-x-4 gap-y-1", className)}>
-      <legend className="sr-only">Statut des écritures créées</legend>
-      <span aria-hidden="true" className="text-xs font-semibold text-slate-500">
-        Écritures créées :
-      </span>
-      {STATUS_OPTIONS.map(([value, label]) => (
-        <label key={value} className="flex min-h-8 items-center gap-2 text-sm text-slate-700">
-          <input
-            type="radio"
-            name={name}
-            value={value}
-            checked={status === value}
-            onChange={() => onStatus(value)}
-            className="h-4 w-4 border-2 border-slate-300 accent-brand-700"
-          />
-          {label}
-        </label>
-      ))}
-    </fieldset>
-  );
-}
+/**
+ * Dit sous le bouton d'import, avant qu'on le presse : il n'y a plus de choix
+ * « brouillon ou validée », donc plus rien d'autre pour l'annoncer.
+ */
+const AUTO_POSTED_HELP =
+  "Les écritures sont validées d’office, le relevé faisant foi : vous pourrez encore compléter leur catégorie, leur libellé et leur justificatif, mais plus annuler l’import.";
 
 function ReviewFooter({
   summary,
   blocker,
-  status,
-  onStatus,
   busy,
   committing,
   progress,
@@ -2272,8 +2232,6 @@ function ReviewFooter({
     firstDuplicateLink: { fingerprint: string; label: string } | null;
   };
   blocker: string | null;
-  status: "draft" | "posted";
-  onStatus: (status: "draft" | "posted") => void;
   busy: boolean;
   committing: boolean;
   progress: string;
@@ -2297,25 +2255,16 @@ function ReviewFooter({
       : []),
   ];
   const sectionIssue = summary.missingAccount > 0 || summary.accountConflict > 0;
+  // Rien à compter comme écriture (tout est rattaché ou écarté) : la phrase
+  // sur la validation d'office n'aurait pas d'objet.
   const help = committing
     ? progress
     : (blocker ??
-      (status === "draft"
-        ? "Les brouillons restent modifiables et l’import annulable."
-        : "Les écritures validées sont verrouillées : l’import ne pourra plus être annulé."));
+      (summary.toImport > 0
+        ? AUTO_POSTED_HELP
+        : "Aucune écriture ne sera créée : seules vos décisions sont enregistrées."));
   return (
     <>
-      {/*
-        Sur téléphone, le choix du statut quitte le pied collant : empilé avec
-        les compteurs, le bouton et l'aide, il occupait un tiers de l'écran,
-        davantage clavier ouvert. Il reste juste au-dessus, dans le flux.
-      */}
-      <StatusChoice
-        name="bank-import-status-mobile"
-        status={status}
-        onStatus={onStatus}
-        className="flex rounded-xl bg-slate-50 px-3 py-2 sm:hidden"
-      />
       {/*
         `lg:-bottom-10` : dès `lg`, la page défile dans <main>, dont la marge
         intérieure basse (py-10) décollait le pied du bas de l'écran, laissant
@@ -2352,17 +2301,9 @@ function ReviewFooter({
           </div>
         )}
         <div className="flex flex-col gap-2 sm:gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="min-w-0 space-y-2">
-            <p aria-live="polite" className="text-sm font-bold text-slate-900">
-              {counters.join(" · ")}
-            </p>
-            <StatusChoice
-              name="bank-import-status"
-              status={status}
-              onStatus={onStatus}
-              className="hidden sm:flex"
-            />
-          </div>
+          <p aria-live="polite" className="min-w-0 text-sm font-bold text-slate-900">
+            {counters.join(" · ")}
+          </p>
           <div className="flex flex-col items-stretch gap-1.5 lg:items-end">
             <Button
               type="button"
@@ -2380,10 +2321,8 @@ function ReviewFooter({
               id="bank-import-commit-help"
               role="status"
               className={cn(
-                "text-xs lg:text-right",
-                blocker || (!committing && status === "posted")
-                  ? "font-semibold text-amber-700"
-                  : "text-slate-500",
+                "text-xs lg:max-w-md lg:text-right",
+                blocker ? "font-semibold text-amber-700" : "text-slate-500",
               )}
             >
               {help}
@@ -2440,12 +2379,10 @@ function ReviewFooter({
 
 function ResultStep({
   result,
-  status,
   onRestart,
   onClose,
 }: {
   result: BankImportCommitResult;
-  status: "draft" | "posted";
   onRestart: () => void;
   onClose: () => void;
 }) {
@@ -2464,20 +2401,18 @@ function ResultStep({
           <p className="mt-1 text-sm text-sea-900">
             {plural(result.imported, "écriture créée", "écritures créées")}
             {result.imported > 0 &&
-              (status === "draft"
-                ? " en brouillon"
-                : result.imported > 1
-                  ? " et validées"
-                  : " et validée")}
+              (result.imported > 1 ? " et validées" : " et validée")}
             {result.linked > 0 &&
               `, ${plural(result.linked, "opération rattachée", "opérations rattachées")} à des écritures existantes`}
             {result.skipped > 0 &&
               `, ${plural(result.skipped, "opération écartée", "opérations écartées")}`}
             .
           </p>
-          {status === "draft" && result.imported > 0 && (
+          {result.imported > 0 && (
             <p className="mt-1 text-sm text-sea-800">
-              Vérifiez puis validez les brouillons dans la liste des écritures.
+              Rien d’autre à valider. Dans la liste des écritures, « Modifier »
+              permet encore de compléter la catégorie, l’événement, le libellé
+              ou le justificatif de chacune.
             </p>
           )}
         </div>

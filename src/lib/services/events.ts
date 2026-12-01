@@ -300,11 +300,12 @@ export async function duplicateEvent(
  *
  * Refusée tant qu'une écriture comptable VALIDÉE s'y rattache. La clé
  * étrangère détache l'écriture (`on delete set null`) sans la supprimer, mais
- * c'était déjà la modifier : une écriture validée est immuable, et le bilan de
- * la kermesse perdait ses lignes sans qu'aucune correction n'apparaisse. Un
- * événement qui a eu une vie comptable s'annule ou s'archive ; il ne
- * disparaît pas. Les brouillons, eux, restent modifiables : ils sont détachés,
- * et le journal en garde le compte.
+ * c'était déjà la modifier, et sans le dire : l'événement d'une écriture
+ * validée ne change que par une correction consignée au journal
+ * (`updateAccountingEntry`), et le bilan de la kermesse perdait ici ses lignes
+ * sans qu'aucune correction n'apparaisse. Un événement qui a eu une vie
+ * comptable s'annule ou s'archive ; il ne disparaît pas. Les brouillons, eux,
+ * sont détachés, et le journal en garde le compte.
  *
  * Le verrou sur la ligne de l'événement est pris AVANT le comptage : une
  * écriture qu'on valide au même moment prend un verrou partagé sur ce même

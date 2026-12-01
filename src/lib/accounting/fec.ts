@@ -17,10 +17,15 @@ import { toDateInput } from "@/lib/dates";
  * soldes de départ deviennent des écritures d'à-nouveaux (journal AN) contre
  * le report à nouveau (110 / 119).
  *
- * Seules les écritures VALIDÉES sont exportées : elles seules sont
- * intangibles (une écriture validée ne se modifie plus), ce que la norme
- * exige. Les écritures sont numérotées sur une séquence continue, dans
- * l'ordre chronologique.
+ * Seules les écritures VALIDÉES sont exportées : leur mouvement — montant,
+ * date, sens, compte de trésorerie — ne se modifie plus. Ce qui les décrit
+ * (libellé, tiers, référence, catégorie, événement, justificatif) peut encore
+ * être complété après validation, chaque modification étant consignée au
+ * journal d'audit : débit et crédit d'une écriture exportée ne bougent donc
+ * jamais, mais son libellé, sa pièce ou son compte de charge ou de produit
+ * (celui de sa catégorie) peuvent différer d'un export antérieur. Un FEC remis
+ * à un tiers est à produire une fois la période classée. Les écritures sont
+ * numérotées sur une séquence continue, dans l'ordre chronologique.
  */
 
 export const FEC_COLUMNS = [
@@ -70,7 +75,10 @@ export type FecEntry = BalanceEntry & {
   counterparty: string | null;
   attachmentUrl: string | null;
   createdAt: string;
-  /** Dernière modification : pour une écriture validée (immuable), le moment de sa validation. */
+  /**
+   * Pour une écriture validée, le moment de sa validation : compléter ensuite
+   * sa catégorie ou son justificatif ne touche pas à cette date.
+   */
   updatedAt: string;
 };
 

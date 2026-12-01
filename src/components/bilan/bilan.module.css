@@ -1,0 +1,1838 @@
+/*
+ * Le bilan de l'année, mis en page comme un journal illustré.
+ *
+ * Une page est un rectangle 16/9 qui se dimensionne tout seul : toutes les
+ * mesures sont en `em`, et l'`em` de la feuille vaut 1,25 % de sa largeur
+ * (`cqw`). La même page tient donc dans une vignette de l'éditeur, sur un
+ * vidéoprojecteur et sur une feuille imprimée, sans une seule règle par taille
+ * d'écran.
+ *
+ * Les couleurs sont celles de l'école : `--accent` et `--accent2` viennent de
+ * son logo (posées par le composant), avec deux tons clairs de la première
+ * pour les fonds et les comparaisons. Autour, un papier et une encre. Pas de
+ * dégradé, pas d'ombre, pas de coin arrondi : des aplats francs, des filets
+ * et des blancs, comme en imprimerie.
+ */
+
+.page {
+  --papier: #f5f1e8;
+  --encre: #1c1a17;
+  --encre-douce: #5f594e;
+  --filet: rgba(28, 26, 23, 0.24);
+  --accent: #075d8d;
+  --accent2: #12aa9e;
+  --lavis: #d3dddd;
+  --demi: #91b3c1;
+
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--papier);
+  color: var(--encre);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.feuille {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: 0 3.4em 1.7em;
+  font-family: var(--bilan-texte), Georgia, "Times New Roman", serif;
+  font-size: 1.25cqw;
+  line-height: 1.35;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/*
+ * Remise à zéro des marges du navigateur. `:where()` ne pèse rien : n'importe
+ * quelle classe de cette feuille reprend la main sans avoir à surenchérir.
+ */
+.feuille :where(p, h1, h2, h3, figure) {
+  margin: 0;
+}
+
+.feuille :where(ul, ol) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feuille svg {
+  display: block;
+  flex: none;
+}
+
+/* — Caractères ------------------------------------------------------------ */
+
+.etiquette {
+  font-family: var(--bilan-etiquette), "Arial Narrow", Arial, sans-serif;
+  font-stretch: 78%;
+  font-weight: 700;
+  font-size: 0.74em;
+  line-height: 1.2;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.titre {
+  font-family: var(--bilan-titre), Rockwell, Georgia, serif;
+  font-weight: 800;
+  font-size: 3.3em;
+  line-height: 0.98;
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+}
+
+.titreLong {
+  font-size: 2.75em;
+}
+
+.intertitre {
+  font-family: var(--bilan-titre), Rockwell, Georgia, serif;
+  font-weight: 700;
+  font-size: 1.32em;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.italique {
+  font-style: italic;
+  color: var(--encre-douce);
+}
+
+/* Les grands nombres : la linéale étroite, en chiffres proportionnels. */
+.nombre {
+  font-family: var(--bilan-etiquette), "Arial Narrow", Arial, sans-serif;
+  font-stretch: 68%;
+  font-weight: 800;
+  line-height: 0.86;
+  letter-spacing: -0.02em;
+  font-variant-numeric: lining-nums proportional-nums;
+  white-space: nowrap;
+}
+
+/* — Têtière et pied ------------------------------------------------------- */
+
+.tetiere {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2em;
+  padding: 0.85em 0 0.7em;
+  border-top: 0.55em solid var(--accent);
+  border-bottom: 0.06em solid var(--encre);
+}
+
+.marque {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.8em;
+}
+
+.marque img {
+  display: block;
+  height: 1.9em;
+  width: auto;
+  max-width: 5em;
+  object-fit: contain;
+}
+
+/* Sans logo, une pastille à la seconde couleur tient la place de la marque. */
+.marque > .etiquette:first-child::before {
+  content: "";
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.75em;
+  background: var(--accent2);
+  vertical-align: -0.08em;
+}
+
+.corps {
+  min-height: 0;
+  padding-top: 1.45em;
+}
+
+.pied {
+  display: flex;
+  justify-content: space-between;
+  gap: 2em;
+  padding-top: 0.6em;
+  border-top: 0.06em solid var(--filet);
+  color: var(--encre-douce);
+}
+
+.pied .etiquette {
+  font-size: 0.62em;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+/* — Entrée de rubrique ---------------------------------------------------- */
+
+.entree {
+  display: grid;
+  gap: 0.5em;
+}
+
+.surtitre {
+  color: var(--accent);
+}
+
+.chapeau {
+  font-size: 1.36em;
+  line-height: 1.3;
+  color: var(--encre-douce);
+  font-style: italic;
+  max-width: 38em;
+}
+
+.disposition {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 1.5em;
+  height: 100%;
+}
+
+/* — Aplat : un bloc plein à la couleur de l'école ------------------------- */
+
+.aplat {
+  display: grid;
+  align-content: start;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  gap: 0.75em;
+  padding: 1.5em 1.7em;
+  background: var(--accent);
+  color: #fff;
+}
+
+.aplat .nombre {
+  font-size: 8.6em;
+}
+
+.aplat .intertitre {
+  font-size: 1.6em;
+}
+
+.aplat p {
+  font-size: 1.1em;
+  line-height: 1.3;
+  opacity: 0.92;
+}
+
+.aplatFait {
+  display: flex;
+  align-items: center;
+  align-self: end;
+  gap: 0.6em;
+  margin-top: 0.5em;
+  padding-top: 0.9em;
+  border-top: 0.06em solid rgba(255, 255, 255, 0.45);
+}
+
+.aplatFait svg {
+  width: 1.5em;
+  height: 1.5em;
+  --papier: var(--accent);
+}
+
+.aplatFait strong {
+  font-family: var(--bilan-etiquette), Arial, sans-serif;
+  font-stretch: 78%;
+  font-weight: 800;
+  font-size: 1.2em;
+}
+
+/* — La une ---------------------------------------------------------------- */
+
+.une {
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  padding-top: 0;
+}
+
+/* Le bandeau de titre déborde des marges : il va d'un bord à l'autre. */
+.bandeTitre {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 2em;
+  margin: 0 -3.4em;
+  padding: 1.5em 3.4em 1.6em;
+  background: var(--accent);
+  border-bottom: 0.55em solid var(--accent2);
+  color: #fff;
+}
+
+.bandeLogo {
+  display: flex;
+  align-items: center;
+  gap: 1.1em;
+  min-width: 0;
+}
+
+/* Le logo sur sa réserve blanche : il a été dessiné pour un fond clair. */
+.bandeLogo img {
+  display: block;
+  height: 5.2em;
+  width: auto;
+  max-width: 8.5em;
+  padding: 0.45em;
+  background: #fff;
+  object-fit: contain;
+}
+
+.bandeLogo .intertitre {
+  font-size: 1.36em;
+  margin-bottom: 0.3em;
+}
+
+.nomJournal {
+  font-family: var(--bilan-titre), Rockwell, Georgia, serif;
+  font-weight: 900;
+  font-size: 6.4em;
+  line-height: 0.9;
+  letter-spacing: -0.035em;
+  text-align: center;
+}
+
+.bandeAnnee {
+  display: grid;
+  justify-items: end;
+  gap: 0.45em;
+}
+
+.bandeAnnee .nombre {
+  font-size: 3.1em;
+}
+
+.bandeau {
+  display: flex;
+  justify-content: space-between;
+  gap: 2em;
+  padding: 0.75em 0 0.65em;
+  border-bottom: 0.06em solid var(--encre);
+}
+
+.uneCorps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20.5em;
+  gap: 2.6em;
+  min-height: 0;
+  padding-top: 1.5em;
+}
+
+.uneSeule {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.uneArticle {
+  display: grid;
+  align-content: start;
+  gap: 1em;
+  min-width: 0;
+}
+
+.manchette {
+  font-family: var(--bilan-titre), Rockwell, Georgia, serif;
+  font-weight: 800;
+  font-size: 3.9em;
+  line-height: 0.97;
+  letter-spacing: -0.028em;
+  text-wrap: balance;
+}
+
+.manchetteLongue {
+  font-size: 3.05em;
+}
+
+/* Titre et chapô sont bornés en lignes : la une ne déborde jamais sur le sommaire. */
+.manchette,
+.uneChapo {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+
+.uneChapo {
+  font-size: 1.45em;
+  line-height: 1.3;
+  font-style: italic;
+  color: var(--encre-douce);
+  max-width: 30em;
+  text-wrap: pretty;
+  -webkit-line-clamp: 3;
+}
+
+/* Sans chiffre : la une s'ouvre en grand et s'illustre des quatre missions. */
+.uneSeule .manchette {
+  font-size: 4.7em;
+}
+
+.uneSeule .uneChapo {
+  font-size: 1.7em;
+  max-width: 34em;
+}
+
+.emblemes {
+  display: flex;
+  gap: 3.2em;
+  margin-top: 1.1em;
+}
+
+.emblemes li {
+  display: grid;
+  justify-items: start;
+  gap: 0.7em;
+}
+
+.emblemes svg {
+  width: 4.6em;
+  height: 4.6em;
+  color: var(--accent);
+}
+
+.emblemes li:nth-child(even) svg {
+  color: var(--accent2);
+}
+
+.enBref {
+  display: grid;
+  align-content: start;
+  gap: 0.9em;
+  padding-left: 2.2em;
+  border-left: 0.06em solid var(--filet);
+}
+
+.bref {
+  display: grid;
+  grid-template-columns: 2.5em auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75em;
+  padding-top: 0.8em;
+  border-top: 0.06em solid var(--filet);
+}
+
+.bref svg {
+  width: 2.5em;
+  height: 2.5em;
+  color: var(--accent2);
+}
+
+.bref .nombre {
+  font-size: 3.3em;
+  color: var(--accent);
+}
+
+.bref .intertitre {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 1.02em;
+}
+
+/* Un montant long (« 12 400 € ») : le nombre se resserre pour laisser sa place au libellé. */
+.brefLong .nombre {
+  font-size: 2.1em;
+}
+
+/* « Dans ce numéro » : la bande de sommaire au pied de la une. */
+.sommaireBande {
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr);
+  gap: 1.6em;
+  align-items: start;
+  padding: 0.75em 0 0.2em;
+  border-top: 0.2em solid var(--encre);
+}
+
+.sommaire {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.3em 2.4em;
+}
+
+.sommaire li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45em;
+  min-width: 0;
+  font-family: var(--bilan-titre), Rockwell, Georgia, serif;
+  font-weight: 600;
+  font-size: 0.88em;
+  line-height: 1.2;
+}
+
+.sommaire li > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sommaire li::after {
+  content: "";
+  order: 1;
+  flex: 1;
+  min-width: 0.6em;
+  border-bottom: 0.1em dotted var(--filet);
+  transform: translateY(-0.25em);
+}
+
+.sommaire li > :last-child {
+  order: 2;
+  font-family: var(--bilan-etiquette), Arial, sans-serif;
+  font-stretch: 78%;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* — L'édito --------------------------------------------------------------- */
+
+.edito {
+  display: grid;
+  grid-template-columns: 15.5em minmax(0, 1fr);
+  gap: 2.8em;
+  height: 100%;
+}
+
+.editoMarge {
+  display: grid;
+  align-content: space-between;
+  gap: 1.5em;
+  padding: 1.5em 1.6em;
+  background: var(--accent);
+  color: #fff;
+}
+
+.editoTitre {
+  font-size: 2.7em;
+}
+
+.signature {
+  display: grid;
+  gap: 0.35em;
+  padding-top: 1em;
+  border-top: 0.2em solid var(--accent2);
+}
+
+.editoTexte {
+  columns: 2;
+  column-gap: 2.6em;
+  column-rule: 0.06em solid var(--filet);
+  font-size: 1.5em;
+  line-height: 1.42;
+  text-wrap: pretty;
+  hyphens: manual;
+}
+
+.editoTexte p + p {
+  margin-top: 0.85em;
+}
+
+.editoBref {
+  font-size: 1.74em;
+  line-height: 1.38;
+}
+
+.editoMoyen {
+  font-size: 1.2em;
+}
+
+.editoLong {
+  font-size: 1.02em;
+}
+
+.editoCourt {
+  columns: 1;
+  font-size: 1.85em;
+  line-height: 1.34;
+  max-width: 25em;
+}
+
+.editoTexte p:first-child::first-letter {
+  float: left;
+  margin: 0.06em 0.1em 0 0;
+  font-family: var(--bilan-titre), Rockwell, Georgia, serif;
+  font-weight: 900;
+  font-size: 3.1em;
+  line-height: 0.8;
+  color: var(--accent);
+}
+
+/* — Chiffres -------------------------------------------------------------- */
+
+.chiffres {
+  display: grid;
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+  border-top: 0.06em solid var(--encre);
+}
+
+.chiffres2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.chiffres3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.chiffres4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.chiffre {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  gap: 0.45em 0.9em;
+  padding: 0.9em 1.5em 0.9em 0;
+  border-bottom: 0.06em solid var(--filet);
+}
+
+.chiffre + .chiffre {
+  padding-left: 1.5em;
+  border-left: 0.06em solid var(--filet);
+}
+
+/* Trois colonnes sur deux rangs : la quatrième case recommence une ligne. */
+.chiffres3 .chiffre:nth-child(3n + 1) {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.chiffrePicto {
+  width: 3.3em;
+  height: 3.3em;
+  color: var(--accent2);
+}
+
+.chiffre .nombre {
+  font-size: 5.4em;
+  color: var(--accent);
+}
+
+.chiffre .intertitre,
+.chiffre .detail {
+  grid-column: 1 / -1;
+}
+
+.chiffresDenses .chiffre .nombre {
+  font-size: 4.4em;
+}
+
+.chiffresDenses .chiffrePicto {
+  width: 2.7em;
+  height: 2.7em;
+}
+
+.chiffres2 .chiffre .nombre {
+  font-size: 8.5em;
+}
+
+.chiffres2 .chiffrePicto {
+  width: 5em;
+  height: 5em;
+}
+
+.chiffre .detail {
+  font-size: 0.98em;
+}
+
+/* — Quatre colonnes illustrées (à quoi sert l'association) ---------------- */
+
+.colonnes {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  border-top: 0.06em solid var(--encre);
+}
+
+.colonne {
+  display: grid;
+  align-content: start;
+  gap: 0.8em;
+  padding: 1.6em 1.5em 0 0;
+}
+
+.colonne + .colonne {
+  padding-left: 1.5em;
+  border-left: 0.06em solid var(--filet);
+}
+
+.colonnePicto {
+  width: 5.4em;
+  height: 5.4em;
+  margin-bottom: 0.4em;
+  color: var(--accent);
+}
+
+.colonne:nth-child(even) .colonnePicto {
+  color: var(--accent2);
+}
+
+.colonne .intertitre {
+  font-size: 1.55em;
+}
+
+.colonne p {
+  font-size: 1.2em;
+  line-height: 1.36;
+}
+
+/* — Le fil de l'année : une frise des mois -------------------------------- */
+
+.frise {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  height: 100%;
+  padding-top: 0.4em;
+}
+
+.moisFrise {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 0.75em;
+  min-width: 0;
+}
+
+.moisVide > .etiquette {
+  color: var(--encre-douce);
+  opacity: 0.75;
+}
+
+/* Le rail court d'un mois à l'autre ; la pastille dit s'il s'y est passé quelque chose. */
+.rail {
+  position: relative;
+  height: 1.3em;
+}
+
+.rail::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 0.14em;
+  margin-top: -0.07em;
+  background: var(--encre);
+}
+
+.rail::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1.3em;
+  height: 1.3em;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 0.22em solid var(--papier);
+}
+
+.moisVide .rail::after {
+  top: 0.3em;
+  width: 0.7em;
+  height: 0.7em;
+  background: var(--papier);
+  border: 0.14em solid var(--encre);
+}
+
+.rendezVous {
+  display: grid;
+  align-content: start;
+  gap: 1.3em;
+  padding-right: 0.7em;
+}
+
+.rendezVous li {
+  display: grid;
+  gap: 0.4em;
+}
+
+.rendezVous .nombre {
+  font-size: 3.7em;
+  color: var(--accent);
+}
+
+.rendezVous .intertitre {
+  font-size: 1.1em;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+/* Les bénévoles de chaque rendez-vous : une silhouette et leur nombre. */
+.aide {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  font-family: var(--bilan-etiquette), Arial, sans-serif;
+  font-stretch: 78%;
+  font-weight: 700;
+  font-size: 1.05em;
+  color: var(--encre-douce);
+}
+
+.aide svg {
+  width: 1.05em;
+  height: 1.05em;
+  color: var(--accent2);
+}
+
+.jour {
+  display: grid;
+  justify-items: center;
+  gap: 0.15em;
+  padding: 0.35em 0 0.3em;
+  border-top: 0.26em solid var(--accent);
+  border-bottom: 0.06em solid var(--encre);
+}
+
+.jour .nombre {
+  font-size: 2.3em;
+}
+
+.jour .etiquette {
+  font-size: 0.66em;
+}
+
+/* — Temps forts ----------------------------------------------------------- */
+
+.recits {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 2em;
+  height: 100%;
+}
+
+.recit {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  align-content: start;
+  gap: 0.75em;
+  min-width: 0;
+  padding-top: 1.1em;
+  border-top: 0.45em solid var(--accent);
+}
+
+.recit:nth-child(even) {
+  border-top-color: var(--accent2);
+}
+
+/* Titres et textes sont bornés en lignes : rien ne sort du cadre, même saisi au plus long. */
+.recit .intertitre,
+.recit p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.recit .intertitre {
+  font-size: 1.6em;
+  -webkit-line-clamp: 3;
+}
+
+.recit p {
+  font-size: 1.16em;
+  line-height: 1.38;
+  text-wrap: pretty;
+  -webkit-line-clamp: 9;
+}
+
+.recitAvecCliche .intertitre {
+  -webkit-line-clamp: 2;
+}
+
+.recitAvecCliche p {
+  -webkit-line-clamp: 4;
+}
+
+.recitsSansCliche .recit {
+  gap: 1em;
+  padding-top: 1.4em;
+}
+
+.recitsSansCliche .recit .intertitre {
+  font-size: 2.2em;
+  line-height: 1.02;
+}
+
+.recitsSansCliche .recit p {
+  font-size: 1.46em;
+}
+
+.cliche {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  display: block;
+}
+
+/* Un seul récit : la photo prend la moitié de la page. */
+.recitSeul {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 2.8em;
+  height: 100%;
+  padding-top: 1.3em;
+  border-top: 0.45em solid var(--accent);
+}
+
+.recitSeul .cliche {
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+.recitSeul .texte {
+  display: grid;
+  align-content: start;
+  gap: 1em;
+}
+
+.recitSeul p {
+  font-size: 1.5em;
+  line-height: 1.38;
+  text-wrap: pretty;
+}
+
+.recitSansCliche {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 46em;
+}
+
+.recitSansCliche p {
+  font-size: 1.8em;
+}
+
+/* — Deux volets : un chiffre en aplat, sa démonstration à côté ------------ */
+
+.volets {
+  display: grid;
+  grid-template-columns: 19em minmax(0, 1fr);
+  gap: 2.6em;
+  height: 100%;
+}
+
+.voletPreuve {
+  display: grid;
+  align-content: start;
+  gap: 1.7em;
+  min-width: 0;
+}
+
+.faits {
+  display: grid;
+  gap: 0.5em;
+  padding-top: 0.9em;
+  border-top: 0.06em solid var(--filet);
+}
+
+.fait {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1em;
+  font-size: 1.2em;
+}
+
+.fait strong {
+  font-family: var(--bilan-etiquette), Arial, sans-serif;
+  font-stretch: 78%;
+  font-weight: 800;
+  font-size: 1.15em;
+}
+
+/* — Silhouettes : une quantité que l'on compte ---------------------------- */
+
+.silhouettes {
+  display: grid;
+  gap: 0.6em;
+}
+
+.rangs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.34em 0.3em;
+  color: var(--accent);
+}
+
+/* Plus elles sont nombreuses, plus elles sont petites : la rangée reste lisible. */
+.rangs svg {
+  width: 2.1em;
+  height: 2.1em;
+}
+
+.rangsMoyens svg {
+  width: 2.7em;
+  height: 2.7em;
+}
+
+.rangsLarges svg {
+  width: 3.7em;
+  height: 3.7em;
+}
+
+.rangs .claire {
+  color: var(--demi);
+}
+
+.legende {
+  color: var(--encre-douce);
+}
+
+/* — Graphiques ------------------------------------------------------------ */
+
+.graphique {
+  display: grid;
+  gap: 0.75em;
+  min-width: 0;
+}
+
+.graphique > .etiquette {
+  color: var(--encre-douce);
+}
+
+.cadreGraphique {
+  padding-top: 1.3em;
+  border-top: 0.06em solid var(--encre);
+}
+
+/*
+ * Classement : un nom, une barre, sa valeur au bout. Des barres fines, à bout
+ * droit sur la ligne de base et arrondi du côté de la donnée ; une seule
+ * couleur, puisqu'il n'y a qu'une série — c'est la longueur qui se compare.
+ */
+.barres {
+  display: grid;
+  gap: 0.66em;
+  font-size: 1.14em;
+}
+
+.barre {
+  display: grid;
+  grid-template-columns: minmax(0, 12.5em) minmax(0, 1fr);
+  align-items: center;
+  gap: 1em;
+}
+
+/* Un nom long passe sur deux lignes : tronqué, il ne dirait plus le poste. */
+.barre .nom {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 1.04em;
+  line-height: 1.12;
+  text-align: right;
+  text-wrap: balance;
+}
+
+.piste {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  min-width: 0;
+  border-left: 0.06em solid var(--encre);
+}
+
+.trait {
+  flex: none;
+  height: 0.9em;
+  min-width: 0.12em;
+  background: var(--accent);
+  border-radius: 0 0.2em 0.2em 0;
+}
+
+/* L'année d'avant : le même ton, un cran plus clair. */
+.traitAncien {
+  background: var(--demi);
+}
+
+.valeur {
+  flex: none;
+  font-family: var(--bilan-etiquette), Arial, sans-serif;
+  font-stretch: 78%;
+  font-weight: 700;
+  font-size: 1.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Jauge : la part atteinte, sur une piste du même ton, plus claire. */
+.jauge {
+  display: grid;
+  gap: 0.5em;
+  font-size: 1.14em;
+}
+
+.jaugePiste {
+  height: 0.7em;
+  background: var(--lavis);
+  border-radius: 0.35em;
+  overflow: hidden;
+}
+
+.jaugePart {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 0.35em;
+}
+
+.jaugeLegende {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1em;
+  font-size: 1.04em;
+}
+
+/* Résultats de part et d'autre d'un axe zéro : le sens dit le signe. */
+.ecarts {
+  display: grid;
+  gap: 0.78em;
+  font-size: 1.28em;
+}
+
+.ecart {
+  display: grid;
+  grid-template-columns: minmax(0, 14em) minmax(0, 1fr);
+  align-items: center;
+  gap: 1em;
+}
+
+.ecart .nom {
+  font-size: 1.06em;
+  line-height: 1.15;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ecartPiste {
+  position: relative;
+  height: 1.3em;
+}
+
+.ecartAxe {
+  position: absolute;
+  top: -0.36em;
+  bottom: -0.36em;
+  width: 0.08em;
+  background: var(--encre);
+}
+
+.ecartTrait {
+  position: absolute;
+  top: 0.2em;
+  height: 0.9em;
+  min-width: 0.12em;
+  background: var(--accent);
+}
+
+.ecartPlus {
+  border-radius: 0 0.2em 0.2em 0;
+}
+
+.ecartMoins {
+  border-radius: 0.2em 0 0 0.2em;
+}
+
+.ecartValeur {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0 0.55em;
+}
+
+/* — Les comptes ----------------------------------------------------------- */
+
+.comptes {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 1.15em;
+  height: 100%;
+}
+
+/* Ce qui est entré, ce qui est sorti : deux barres sur la même échelle. */
+.balance {
+  display: grid;
+  gap: 0.55em;
+  padding: 1em 0 0.95em;
+  border-top: 0.06em solid var(--encre);
+  border-bottom: 0.06em solid var(--encre);
+}
+
+.balanceLigne {
+  display: grid;
+  grid-template-columns: 10.5em minmax(0, 1fr);
+  align-items: center;
+  gap: 1.2em;
+}
+
+.balanceLigne .intertitre {
+  font-size: 1.18em;
+  text-align: right;
+}
+
+.balancePiste {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.balanceTrait {
+  flex: none;
+  height: 1.9em;
+  background: var(--accent);
+}
+
+.balanceSorti {
+  background: var(--demi);
+}
+
+/* L'écart : hachuré, parce qu'il n'est ni une recette ni une dépense. */
+.balanceEcart,
+.balanceCle {
+  flex: none;
+  box-sizing: border-box;
+  background: repeating-linear-gradient(
+    135deg,
+    var(--accent) 0 0.11em,
+    transparent 0.11em 0.42em
+  );
+  border: 0.09em solid var(--accent);
+}
+
+.balanceEcart {
+  height: 1.9em;
+  margin-left: 0.12em;
+}
+
+.balancePiste .nombre {
+  margin-left: 0.3em;
+  font-size: 2.6em;
+}
+
+.balanceReste {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding-left: 11.7em;
+  font-family: var(--bilan-titre), Rockwell, Georgia, serif;
+  font-weight: 700;
+  font-size: 1.18em;
+}
+
+.balanceCle {
+  width: 1.5em;
+  height: 1em;
+}
+
+.balanceReste .nombre {
+  font-size: 1.6em;
+  color: var(--accent);
+}
+
+.postes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2.4em;
+  align-content: start;
+}
+
+.postes .barres {
+  gap: 0.5em;
+  font-size: 1.04em;
+}
+
+.postes .barre {
+  grid-template-columns: minmax(0, 11.5em) minmax(0, 1fr);
+}
+
+.notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3em 2.4em;
+  font-size: 1em;
+  color: var(--encre-douce);
+}
+
+.notes strong {
+  color: var(--encre);
+  font-weight: 600;
+}
+
+.reserve {
+  padding-left: 0.8em;
+  border-left: 0.26em solid var(--accent2);
+  color: var(--encre);
+}
+
+/* — Registre (ce que l'association a financé) ----------------------------- */
+
+.registre {
+  display: grid;
+  align-content: start;
+  border-top: 0.06em solid var(--encre);
+}
+
+.ligne {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.3em 1.4em;
+  padding: 0.62em 0;
+  border-bottom: 0.06em solid var(--filet);
+}
+
+.ligne .intertitre {
+  font-size: 1.5em;
+}
+
+.ligne .detail {
+  grid-column: 1;
+  font-size: 1.08em;
+}
+
+.ligne .valeur {
+  grid-row: 1;
+  grid-column: 2;
+  font-size: 1.9em;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+/* La part de chaque action : la même barre que partout ailleurs. */
+.lignePart {
+  grid-column: 1 / -1;
+  display: block;
+  height: 0.5em;
+  margin-top: 0.15em;
+}
+
+.lignePart span {
+  display: block;
+  height: 100%;
+  min-width: 0.2em;
+  background: var(--accent);
+  border-radius: 0 0.2em 0.2em 0;
+}
+
+/*
+ * Un texte saisi au plus long ne doit pas pousser la page hors du cadre : au
+ * pire, il est coupé à deux lignes — et l'aperçu de l'éditeur le montre.
+ */
+.ligne .intertitre,
+.ligne .detail {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.registreDense .ligne {
+  padding: 0.42em 0;
+}
+
+.registreDense .ligne .intertitre {
+  font-size: 1.16em;
+  -webkit-line-clamp: 1;
+}
+
+.registreDense .ligne .detail {
+  font-size: 0.96em;
+  -webkit-line-clamp: 1;
+}
+
+.registreDense .ligne .valeur {
+  font-size: 1.36em;
+}
+
+.registreDense .lignePart {
+  height: 0.34em;
+}
+
+/* Sept ou huit actions : sur deux colonnes. */
+.registreDouble {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 2.6em;
+}
+
+/* — L'équipe -------------------------------------------------------------- */
+
+.equipe {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  align-content: start;
+  border-top: 0.06em solid var(--encre);
+}
+
+.equipeMoyenne {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.equipeGrande {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.membre {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.9em 1.2em 0.9em 0;
+  border-bottom: 0.06em solid var(--filet);
+}
+
+.membre svg {
+  width: 2em;
+  height: 2em;
+  color: var(--accent2);
+}
+
+.membre > div {
+  display: grid;
+  gap: 0.3em;
+}
+
+.membre .intertitre {
+  font-size: 1.24em;
+}
+
+.membre .etiquette {
+  color: var(--accent);
+}
+
+.equipeMoyenne .membre .intertitre {
+  font-size: 1.7em;
+}
+
+.equipeMoyenne .membre svg {
+  width: 2.7em;
+  height: 2.7em;
+}
+
+.equipeGrande .membre {
+  gap: 1.2em;
+  padding: 1.4em 1.2em 1.4em 0;
+}
+
+.equipeGrande .membre svg {
+  width: 4.2em;
+  height: 4.2em;
+}
+
+.equipeGrande .membre .intertitre {
+  font-size: 2.6em;
+  line-height: 1;
+}
+
+.equipeGrande .membre .etiquette {
+  font-size: 0.95em;
+}
+
+/* — L'an prochain --------------------------------------------------------- */
+
+.suite {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 3em;
+  height: 100%;
+  padding-top: 1.2em;
+  border-top: 0.06em solid var(--encre);
+}
+
+.suiteSeule {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.projets {
+  display: grid;
+  align-content: start;
+  gap: 1.1em;
+}
+
+.projet {
+  display: grid;
+  grid-template-columns: 2.2em minmax(0, 1fr);
+  gap: 0.2em 0.9em;
+  align-items: baseline;
+}
+
+.projet .nombre {
+  font-size: 2.3em;
+  color: var(--accent2);
+}
+
+.projet .intertitre {
+  font-size: 1.5em;
+}
+
+.projet .intertitre,
+.projet p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.projet p {
+  grid-column: 2;
+  font-size: 1.12em;
+  color: var(--encre-douce);
+  -webkit-line-clamp: 3;
+}
+
+/* Plus de trois projets : deux colonnes, un corps plus petit. */
+.projetsNombreux {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1em 2em;
+}
+
+.projetsNombreux .projet {
+  grid-template-columns: 1.7em minmax(0, 1fr);
+}
+
+.projetsNombreux .projet .nombre {
+  font-size: 1.8em;
+}
+
+.projetsNombreux .projet .intertitre {
+  font-size: 1.14em;
+}
+
+.projetsNombreux .projet p {
+  font-size: 0.98em;
+}
+
+.calendrier {
+  display: grid;
+  align-content: start;
+  gap: 0.9em;
+  padding-left: 2.2em;
+  border-left: 0.06em solid var(--filet);
+}
+
+.calendrier > .etiquette {
+  grid-column: 1 / -1;
+  color: var(--encre-douce);
+}
+
+.suiteSeule .calendrier {
+  padding-left: 0;
+  border-left: 0;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1.3em 2.6em;
+  font-size: 1.5em;
+}
+
+.suiteSeule .calendrier > .etiquette {
+  font-size: 0.5em;
+}
+
+.suiteSeule .projets {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.6em 3em;
+  font-size: 1.15em;
+}
+
+.date {
+  display: grid;
+  grid-template-columns: 3.4em minmax(0, 1fr);
+  gap: 1em;
+  align-items: center;
+}
+
+/* — Merci ----------------------------------------------------------------- */
+
+.merci {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 2.6em;
+  height: 100%;
+}
+
+.merciAplat {
+  grid-template-rows: none;
+  align-content: space-between;
+  gap: 2em;
+  padding: 1.9em 2.1em 1.7em;
+}
+
+.aplat .merciMot {
+  font-family: var(--bilan-titre), Rockwell, Georgia, serif;
+  font-weight: 900;
+  font-size: 8.4em;
+  line-height: 0.82;
+  letter-spacing: -0.045em;
+  opacity: 1;
+}
+
+.aplat .merciMot span {
+  color: var(--accent2);
+}
+
+.aplat .merciTexte {
+  margin-top: 1.5em;
+  font-size: 1.46em;
+  line-height: 1.36;
+  font-style: italic;
+  max-width: 24em;
+  opacity: 1;
+  text-wrap: pretty;
+}
+
+.aplat .merciLong {
+  font-size: 1.16em;
+}
+
+.aplat .merciTresLong {
+  font-size: 0.98em;
+}
+
+.merciSigne {
+  display: grid;
+  gap: 0.35em;
+  padding-top: 1em;
+  border-top: 0.2em solid var(--accent2);
+}
+
+.rejoindre {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 1.1em;
+  padding-top: 0.3em;
+}
+
+.facons {
+  display: grid;
+  align-content: start;
+  gap: 0.85em;
+}
+
+.facon {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1em;
+  padding-bottom: 0.85em;
+  border-bottom: 0.06em solid var(--filet);
+}
+
+.facon svg {
+  width: 2.7em;
+  height: 2.7em;
+  color: var(--accent2);
+}
+
+.facon .intertitre {
+  font-size: 1.4em;
+}
+
+.facon p {
+  margin-top: 0.2em;
+  font-size: 1.04em;
+  color: var(--encre-douce);
+}
+
+.code {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1.3em;
+}
+
+.code svg {
+  width: 6.6em;
+  height: 6.6em;
+  padding: 0.4em;
+  background: #fff;
+  border: 0.06em solid var(--encre);
+}
+
+.adresse {
+  font-family: var(--bilan-etiquette), Arial, sans-serif;
+  font-stretch: 82%;
+  font-weight: 700;
+  font-size: 1.14em;
+  overflow-wrap: anywhere;
+}
+
+/* Tableau des valeurs, pour les lecteurs d'écran : la barre n'est pas le seul accès. */
+.lecteur {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* — Présentation ---------------------------------------------------------- */
+
+.scene {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: #14130f;
+  overflow: hidden;
+}
+
+/* La page la plus grande possible dans l'écran, sans jamais la déformer. */
+.cadre {
+  width: min(100vw, calc(100vh * 16 / 9));
+  width: min(100dvw, calc(100dvh * 16 / 9));
+}
+
+.cadre > .page {
+  display: none;
+}
+
+.cadre > .pageActive {
+  display: block;
+}
+
+/* Deux moitiés d'écran pour avancer et reculer, comme sur une télécommande. */
+.zones {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+}
+
+.zones button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.zones button:focus-visible {
+  outline: 0.2rem solid rgba(245, 241, 232, 0.7);
+  outline-offset: -0.5rem;
+}
+
+.commandes {
+  position: absolute;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border: 1px solid rgba(245, 241, 232, 0.22);
+  background: rgba(20, 19, 15, 0.92);
+  color: #f5f1e8;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: 0.8125rem;
+  transition: opacity 0.25s ease;
+}
+
+/* Invisibles, elles ne se touchent pas non plus : un appui au bas d'un écran
+   tactile activerait sinon un bouton que personne ne voit. */
+.commandesDiscretes {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.commandes:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.commandes button,
+.commandes a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.5rem;
+  padding: 0 0.8rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.commandes button:hover,
+.commandes a:hover,
+.commandes button:focus-visible,
+.commandes a:focus-visible {
+  background: rgba(245, 241, 232, 0.14);
+  outline: none;
+}
+
+.commandes button:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: transparent;
+}
+
+.compteur {
+  min-width: 4.5rem;
+  padding: 0 0.6rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.separateur {
+  width: 1px;
+  height: 1.4rem;
+  background: rgba(245, 241, 232, 0.22);
+}
+
+/*
+ * À l'impression, toutes les pages sortent, une par feuille. Le format de la
+ * feuille (16/9, celui d'un diaporama) est posé par la page elle-même.
+ */
+@media print {
+  .scene {
+    position: static;
+    display: block;
+    background: none;
+    overflow: visible;
+  }
+
+  .cadre {
+    width: 100%;
+  }
+
+  /*
+   * Un dixième de millimètre de moins que la feuille : à hauteur égale,
+   * l'arrondi du navigateur faisait déborder chaque page d'un cheveu, et le
+   * PDF sortait avec une page blanche sur deux.
+   */
+  .cadre > .page {
+    display: block;
+    height: 190.4mm;
+    aspect-ratio: auto;
+    break-inside: avoid;
+  }
+
+  .cadre > .page + .page {
+    break-before: page;
+  }
+
+  .zones,
+  .commandes {
+    display: none;
+  }
+}

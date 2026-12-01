@@ -295,6 +295,13 @@
       "when": 1791906428146,
       "tag": "0041_fiches_adherents_udapel",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796134804453,
+      "tag": "0042_bilan_annuel",
+      "breakpoints": true
     }
   ]
 }

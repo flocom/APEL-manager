@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import {
   accountingEntries,
   accountingReceipts,
+  annualReviews,
   associationDocuments,
   associationSettings,
   bankStatementImports,
@@ -43,7 +44,7 @@ const HISTORY_TABLES = ["audit_logs"];
  * base serait une perte de données.
  */
 async function knownReferencedIds(): Promise<Set<string>> {
-  const [entries, documents, attachments, settings, supports, statements, receipts] = await Promise.all([
+  const [entries, documents, attachments, settings, supports, statements, receipts, reviews] = await Promise.all([
     db
       .select({ url: accountingEntries.attachmentUrl })
       .from(accountingEntries)
@@ -61,6 +62,8 @@ async function knownReferencedIds(): Promise<Set<string>> {
     db.select({ url: bankStatementImports.fileUrl }).from(bankStatementImports),
     // Reçus de la boîte à justificatifs, en attente de leur écriture.
     db.select({ url: accountingReceipts.fileUrl }).from(accountingReceipts),
+    // Photos des temps forts du bilan de l'année.
+    db.select({ content: annualReviews.content }).from(annualReviews),
   ]);
 
   const ids = new Set<string>();
@@ -79,7 +82,7 @@ async function knownReferencedIds(): Promise<Set<string>> {
   // Un support de communication cite plusieurs fichiers (photos, musique,
   // voix de chaque scène) dans son document JSON.
   const global = new RegExp(UPLOAD_ID_IN_TEXT, "g");
-  for (const row of supports) {
+  for (const row of [...supports, ...reviews]) {
     for (const match of JSON.stringify(row.content).matchAll(global)) {
       ids.add(match[1]);
     }

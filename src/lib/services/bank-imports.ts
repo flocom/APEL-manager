@@ -68,6 +68,9 @@ import {
  * - dans le doute, on demande : une écriture existante qui ressemble à
  *   l'opération (même sens, même montant, date proche) n'est jamais doublée
  *   sans que le trésorier l'ait dit.
+ *
+ * Les écritures créées sont validées d'office (voir
+ * `STATUT_DES_ECRITURES_IMPORTEES`).
  */
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -109,6 +112,26 @@ type Classification = {
 
 const BANK: SupportedBank = "credit_mutuel";
 const BANK_LABEL = "Crédit Mutuel";
+
+/**
+ * Les écritures créées par un import (et leurs miroirs en caisse) sont
+ * validées d'office. Le relevé de la banque est la preuve du mouvement, et
+ * l'import ne l'accepte que si ses soldes concordent au centime près : les
+ * laisser en brouillon obligeait le trésorier à les valider une à une, sans
+ * rien y vérifier de plus.
+ *
+ * Ce que la validation verrouille — montant, date, sens, compte — vient tout
+ * droit du relevé. Ce qui reste à dire de l'opération — catégorie, événement,
+ * libellé, justificatif — se complète après coup sur l'écriture validée (voir
+ * `updateAccountingEntry`), chaque modification étant consignée au journal.
+ *
+ * La contrepartie : un import qui a créé des écritures ne s'annule plus, et
+ * une écriture importée ne se rattache plus après coup à une écriture déjà
+ * saisie (`undoBankImport`, `relinkImportedEntry` : tous deux supprimeraient
+ * une écriture validée). Les doublons se tranchent donc pendant l'import, où
+ * ils sont soumis au trésorier.
+ */
+const STATUT_DES_ECRITURES_IMPORTEES = "posted" as const;
 
 /** Écart toléré entre la date d'une écriture saisie et celle de l'opération. */
 const DOUBT_WINDOW_DAYS = 3;
@@ -999,7 +1022,6 @@ export async function commitBankImport(
 
       return applyDecisions(tx, {
         actor,
-        status: request.status,
         statements,
         sectionChoice,
         decisions,
@@ -1182,14 +1204,12 @@ async function applyDecisions(
   tx: Transaction,
   {
     actor,
-    status,
     statements,
     sectionChoice,
     decisions,
     accountById,
   }: {
     actor: AuditActor;
-    status: "draft" | "posted";
     statements: StatementContext[];
     sectionChoice: Map<string, string | null>;
     decisions: Map<string, LineDecision>;
@@ -1461,7 +1481,7 @@ async function applyDecisions(
           tx,
           {
             type: line.type,
-            status,
+            status: STATUT_DES_ECRITURES_IMPORTEES,
             accountId: account.id,
             categoryId: decision.categoryId,
             eventId: decision.eventId,
@@ -1499,7 +1519,7 @@ async function applyDecisions(
             tx,
             {
               type: line.type === "expense" ? "income" : "expense",
-              status,
+              status: STATUT_DES_ECRITURES_IMPORTEES,
               accountId: decision.cashAccountId,
               categoryId: null,
               eventId: null,
@@ -1757,10 +1777,14 @@ export async function listBankStatementImports(
 /**
  * Annule un import : supprime les brouillons qu'il a créés (et leurs
  * miroirs en caisse), puis ses lignes — ses opérations redeviennent
- * importables. Refusé dès qu'une de ces écritures a été validée : une
- * écriture validée est immuable. Les écritures seulement rattachées (`linked`)
+ * importables. Refusé dès qu'une de ces écritures est validée : une écriture
+ * validée ne se supprime pas. Les écritures seulement rattachées (`linked`)
  * existaient avant l'import : elles restent intactes. Le numéro de compte
  * appris au passage reste sur le compte : il est toujours juste.
+ *
+ * Depuis que l'import valide d'office les écritures qu'il crée, seuls restent
+ * annulables les imports qui n'en ont créé aucune (opérations rattachées ou
+ * écartées) et ceux d'avant, dont les brouillons n'ont pas été validés.
  */
 export async function undoBankImport(id: string, actor: AuditActor) {
   return db.transaction(async (tx) => {
@@ -2072,7 +2096,7 @@ export async function relinkImportedEntry(
     if (source.status !== "draft") {
       throw new HttpError(
         409,
-        "L’écriture importée a déjà été validée : elle est immuable et ne peut plus être remplacée.",
+        "L’écriture importée est validée : elle ne se supprime plus, et l’opération ne peut donc plus être rattachée à une autre écriture.",
       );
     }
     if (!target) throw new HttpError(404, "L’écriture choisie n’existe plus.");

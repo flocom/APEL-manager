@@ -45,7 +45,9 @@ la base de l’instance déployée et se saisissent depuis l’application.
   justificatifs privés. Chaque écriture peut être rattachée à un événement, qui
   affiche alors son bilan. Les relevés PDF du Crédit Mutuel s’importent en
   écritures : soldes vérifiés, opérations déjà importées écartées d’office, et
-  chaque doublon possible soumis au trésorier avant l’enregistrement.
+  chaque doublon possible soumis au trésorier avant l’enregistrement. Les
+  écritures importées sont validées d’office ; leur catégorie, leur libellé et
+  leur justificatif se complètent après coup.
 - **Documents officiels** — procès-verbaux d’AG, attestations et archives avec
   pièces jointes protégées. Les événements ont leurs propres pièces jointes :
   devis, affiches, attestations, plans de salle.
@@ -56,6 +58,12 @@ la base de l’instance déployée et se saisissent depuis l’application.
   couleurs du logo, avec personnages, photos, musique générée et voix off
   naturelle open source, calculée sur le serveur (ou enregistrée au micro).
   Exportée en 1080p directement dans le navigateur.
+- **Bilan de l’année pour l’assemblée générale** — l’année écoulée mise en page
+  comme un journal illustré, aux couleurs de l’école : manifestations,
+  bénévoles, adhésions et comptes relus dans l’application, montrés en
+  pictogrammes et en graphiques autour du mot du bureau. À projeter en plein
+  écran ou à imprimer en PDF. Quand l’année a laissé peu de données, le bilan
+  se recompose autour des textes du bureau, sans inventer un chiffre.
 - **Intégration Claude.ai** — serveur MCP distant sécurisé par OAuth 2.1 et PKCE
   pour piloter les modules selon les droits du compte.
 
@@ -190,4 +198,4 @@ PostgreSQL compatible ; le guide Vercel utilise Neon.
 - [Déploiement Docker complet](docs/DOCKER.md)
 - [Connexion MCP à Claude.ai](docs/MCP_CLAUDE.md)
 - [Alternative Vercel + Neon](docs/DEPLOIEMENT.md)
-- [Supports de communication (vidéo de présentation aux parents)](docs/COMMUNICATION.md)
+- [Supports de communication (vidéo de présentation aux parents, bilan de l’année pour l’assemblée générale)](docs/COMMUNICATION.md)

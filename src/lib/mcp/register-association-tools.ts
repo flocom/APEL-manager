@@ -592,9 +592,9 @@ export function registerAssociationTools(
   server.registerTool(
     "update_accounting_entry",
     {
-      title: "Modifier une écriture au brouillon",
+      title: "Modifier une écriture comptable",
       description:
-        "Modifie une écriture comptable non validée. Une écriture validée est immuable.",
+        "Modifie une écriture comptable. Au brouillon, tout se modifie. Une fois validée, le montant, la date, le sens (type), le compte et le statut ne changent plus — une erreur sur le mouvement se corrige par une écriture corrective — mais ce qui décrit l’écriture se complète ou se corrige encore : catégorie, événement, libellé, tiers, mode de paiement, référence, notes et justificatif (attachmentUrl). Chaque modification d’une écriture validée est consignée au journal d’audit avec l’ancienne et la nouvelle valeur ; le justificatif remplacé ou retiré revient dans la boîte à justificatifs.",
       inputSchema: z.object({
         id: z.string().uuid(),
         version: z.number().int().min(0).optional(),
@@ -828,7 +828,7 @@ export function registerAssociationTools(
     {
       title: "Lister les relevés bancaires importés",
       description:
-        "Liste les relevés bancaires (Crédit Mutuel) importés dans la comptabilité, du plus récent au plus ancien : compte, période, soldes, nombre d’opérations importées, rattachées à une écriture existante ou écartées, et si l’import peut encore être annulé (toutes ses écritures sont au brouillon). L’import lui-même se fait depuis l’écran Comptabilité.",
+        "Liste les relevés bancaires (Crédit Mutuel) importés dans la comptabilité, du plus récent au plus ancien : compte, période, soldes, nombre d’opérations importées, rattachées à une écriture existante ou écartées, et si l’import peut encore être annulé (aucune écriture créée par lui n’est validée). L’import lui-même se fait depuis l’écran Comptabilité : les écritures qu’il crée sont validées d’office, et leur catégorie, leur événement, leur libellé ou leur justificatif se complètent ensuite avec update_accounting_entry.",
       inputSchema: z.object({
         limit: z.number().int().min(1).max(200).default(50),
       }),
@@ -862,7 +862,7 @@ export function registerAssociationTools(
     {
       title: "Associer un reçu à une ou plusieurs écritures",
       description:
-        "Fait d’un reçu de la boîte à justificatifs (list_accounting_receipts) le justificatif d’une écriture (entryId) ou de plusieurs (entryIds : un ticket réglé en deux fois, une facture répartie sur deux catégories), puis le retire de la boîte. Avec plusieurs écritures, la somme de leurs montants doit retrouver le montant du reçu : vérifiez-le avant d’associer. Aucune écriture ne doit déjà avoir de justificatif : une pièce n’est jamais remplacée (refus sinon, et rien n’est associé). Une écriture validée peut recevoir le justificatif qui lui manque — seule modification qu’elle accepte, le justificatif ne changeant ni le montant, ni la date, ni le compte. Rapprochez montant et date du reçu de ceux des écritures (list_accounting_entries) avant d’associer.",
+        "Fait d’un reçu de la boîte à justificatifs (list_accounting_receipts) le justificatif d’une écriture (entryId) ou de plusieurs (entryIds : un ticket réglé en deux fois, une facture répartie sur deux catégories), puis le retire de la boîte. Avec plusieurs écritures, la somme de leurs montants doit retrouver le montant du reçu : vérifiez-le avant d’associer. Aucune écriture ne doit déjà avoir de justificatif : une pièce n’est jamais remplacée (refus sinon, et rien n’est associé). Une écriture validée peut recevoir le justificatif qui lui manque : il ne change ni le montant, ni la date, ni le compte. Pour remplacer un justificatif déjà en place, passez par update_accounting_entry. Rapprochez montant et date du reçu de ceux des écritures (list_accounting_entries) avant d’associer.",
       inputSchema: z.object({
         receiptId: z.string().uuid(),
         entryId: z.string().uuid().optional(),

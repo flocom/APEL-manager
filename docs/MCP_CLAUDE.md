@@ -15,7 +15,7 @@ messagerie, journal d'audit et suivi des mises à jour.
 | **Pièces jointes** | Lister, rattacher et retirer les documents d'un événement |
 | **Communication** | Écrire aux bénévoles d'un événement, aux membres de l'équipe, aux adhérents ; régler Resend/SMTP et envoyer un message de test |
 | **Adhérents** | Lister, créer, modifier, archiver |
-| **Comptabilité** | Synthèse globale ou par événement, écritures (créer, modifier, supprimer un brouillon, rattacher à un événement), comptes bancaires et caisses (avec le numéro de compte des relevés, `bankAccountNumber`), catégories (créer — un homonyme du même sens est refusé —, modifier, supprimer), historique des relevés bancaires importés (`list_bank_statement_imports`, lecture seule : l'import lui-même se fait depuis l'écran Comptabilité), boîte à justificatifs (`list_accounting_receipts` ; `attach_accounting_receipt` associe un reçu à une ou plusieurs écritures (`entryIds`) qui n'ont pas encore de justificatif, même validées ; `share_accounting_attachment` donne à une écriture le justificatif qu'une autre porte déjà — le dépôt des reçus se fait depuis l'écran Comptabilité) |
+| **Comptabilité** | Synthèse globale ou par événement, écritures (créer, modifier — une écriture validée ne se complète plus que dans ce qui la décrit —, supprimer un brouillon, rattacher à un événement), comptes bancaires et caisses (avec le numéro de compte des relevés, `bankAccountNumber`), catégories (créer — un homonyme du même sens est refusé —, modifier, supprimer), historique des relevés bancaires importés (`list_bank_statement_imports`, lecture seule : l'import lui-même se fait depuis l'écran Comptabilité), boîte à justificatifs (`list_accounting_receipts` ; `attach_accounting_receipt` associe un reçu à une ou plusieurs écritures (`entryIds`) qui n'ont pas encore de justificatif, même validées ; `share_accounting_attachment` donne à une écriture le justificatif qu'une autre porte déjà — le dépôt des reçus se fait depuis l'écran Comptabilité) |
 | **Documents** | Lister, lire, créer, modifier, archiver ; supprimer un PV archivé |
 | **Comptes** | Lister, changer un rôle, supprimer |
 | **Exploitation** | Identité et réglages de l'association, état du courrier sortant, journal d'audit, version installée et mises à jour disponibles |
@@ -113,8 +113,11 @@ des écritures et justificatifs mais n'effectue jamais de paiement.
 
 Les suppressions, diffusions d'e-mails et autres opérations sensibles exigent
 une confirmation explicite dans les paramètres de l'outil. Les écritures
-comptables validées sont immuables ; une correction doit être enregistrée dans
-une nouvelle écriture.
+comptables validées ne changent plus dans ce qui fait le mouvement (montant,
+date, sens, compte) : une correction s'enregistre dans une nouvelle écriture.
+Ce qui les décrit — catégorie, événement, libellé, tiers, mode de paiement,
+référence, notes, justificatif — reste modifiable, et chaque modification est
+consignée au journal d'audit.
 
 Certaines données lues par Claude ont été saisies par des inconnus sur les
 formulaires publics : nom et coordonnées d'un bénévole, nom et adresse choisis

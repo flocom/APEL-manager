@@ -13,7 +13,9 @@
  * 3. Le trésorier tranche chaque doute, choisit les catégories, puis
  *    `POST /api/accounting/bank-imports` enregistre le tout. Le serveur refait
  *    l'analyse et refuse l'enregistrement si elle a changé entre-temps
- *    (`token`) : un autre import, une écriture ajoutée à la main…
+ *    (`token`) : un autre import, une écriture ajoutée à la main… Les
+ *    écritures créées sont validées d'office : le relevé fait foi, et leur
+ *    catégorie, leur libellé ou leur justificatif se complètent ensuite.
  *
  * Ce fichier ne contient que des types et des constantes : il est importé des
  * deux côtés.
@@ -180,7 +182,6 @@ export type LineDecision =
 export type BankImportCommitRequest = {
   bank: SupportedBank;
   token: string;
-  status: "draft" | "posted";
   statements: {
     fileUrl: string;
     fileName: string;
@@ -209,7 +210,11 @@ export type BankImportSummary = {
   fileName: string | null;
   createdAt: string;
   createdByName: string | null;
-  /** Annulable tant que toutes ses écritures sont encore des brouillons. */
+  /**
+   * Annulable tant qu'aucune écriture créée par l'import n'est validée : un
+   * import d'avant la validation d'office dont les brouillons attendent
+   * encore, ou un import qui n'a fait que rattacher ou écarter des opérations.
+   */
   canUndo: boolean;
 };
 
@@ -226,6 +231,8 @@ export type BankImportCommitResult = {
  * `GET /api/accounting/entries/[id]/bank-link` renvoie l'opération du relevé
  * et les écritures qui peuvent la recevoir ; `POST` avec `{ targetEntryId }`
  * rattache l'opération à l'écriture choisie et supprime le brouillon importé.
+ * Réservé aux brouillons, donc aux imports d'avant la validation d'office :
+ * une écriture importée validée ne se supprime pas.
  */
 export type BankLinkCandidate = DuplicateCandidate & { hasAttachment: boolean };
 
