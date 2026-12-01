@@ -266,10 +266,15 @@ supprime pas : elle se désactive, l'historique reste classé.
   (montant, date, sens, compte) ne change plus : une erreur se corrige par une
   écriture corrective. Le filtre « Validées sans justificatif » retrouve d'un
   clic celles qui attendent leur pièce.
-- **Annulation** : seul un import qui n'a créé aucune écriture (opérations
-  rattachées ou écartées) s'annule ; ses opérations redeviennent importables.
-  Un import qui a créé des écritures ne s'annule plus, puisqu'elles sont
-  validées : c'est la contrepartie de la validation d'office.
+- **Annulation** : un import s'annule tant qu'aucune de ses écritures n'a été
+  retouchée depuis — complétée (catégorie, libellé, justificatif) ou
+  rapprochée d'une cotisation. Ses écritures sont alors supprimées, avec leur
+  miroir en caisse, et ses opérations redeviennent importables : un relevé
+  importé par erreur se défait d'un clic. C'est la seule voie par laquelle une
+  écriture validée se supprime ; le journal d'audit garde le libellé, la date
+  et le montant de chacune. Dès qu'une écriture de l'import a été retouchée,
+  l'import ne s'annule plus : les écritures se corrigent une à une. Les
+  écritures seulement rattachées ne sont jamais touchées.
 - **Fichiers** : les PDF restent dans les pièces privées de la comptabilité
   (volume des fichiers téléversés, lecture réservée aux administrateurs) comme
   preuve de ce qui a été importé. Un relevé téléversé mais jamais importé est
@@ -284,6 +289,16 @@ supprime pas : elle se désactive, l'historique reste classé.
   carte (« PAIEMENT CB 2206 ») sert à les reconnaître. Le rattachement après
   coup ne vaut que pour les écritures importées restées au brouillon — celles
   des imports antérieurs à la validation d'office.
+
+#### Valider les brouillons d'un coup
+
+Une écriture saisie à la main, un rattrapage de cotisations ou un ancien
+import laissent des brouillons, qui ne comptent ni dans la trésorerie, ni dans
+les totaux, ni dans le bilan de l'année. Tant qu'il en reste, l'écran
+Comptabilité l'annonce et propose **Tout valider** : tous les brouillons sont
+validés en une fois, aux mêmes conditions qu'une validation à la main (ni
+catégorie ni justificatif exigés : ils se complètent après coup), avec une
+ligne au journal d'audit par écriture.
 
 #### Boîte à justificatifs
 

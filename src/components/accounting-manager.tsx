@@ -4,6 +4,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   BookOpenText,
+  CheckCheck,
   CircleDollarSign,
   Download,
   FileUp,
@@ -311,6 +312,33 @@ export function AccountingManager({
     }
   }
 
+  // Valider tous les brouillons d'un coup : ils ne comptent nulle part tant
+  // qu'ils restent brouillons, et les valider un à un n'apportait que des clics.
+  const drafts = entries.filter((entry) => entry.status === "draft");
+  const [confirmingPostAll, setConfirmingPostAll] = useState(false);
+  const [postingAll, setPostingAll] = useState(false);
+  async function postAll() {
+    setPostingAll(true);
+    try {
+      const { count } = await api<{ count: number }>(
+        "/api/accounting/entries/validate-all",
+      );
+      toast(
+        count === 0
+          ? "Aucun brouillon à valider."
+          : count === 1
+            ? "1 écriture validée."
+            : `${count} écritures validées.`,
+      );
+      setConfirmingPostAll(false);
+      router.refresh();
+    } catch (error) {
+      toast((error as Error).message, "error");
+    } finally {
+      setPostingAll(false);
+    }
+  }
+
   async function remove() {
     if (!pendingDelete) return;
     setDeleting(true);
@@ -431,6 +459,46 @@ export function AccountingManager({
           tone="slate"
         />
           </section>
+
+      {draftCount > 0 && (
+        <section
+          aria-label="Brouillons à valider"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-sand-300 bg-sand-50 px-5 py-4"
+        >
+          <p className="min-w-0 text-sm leading-6 text-slate-700">
+            <strong className="block text-base text-slate-950">
+              {draftCount === 1
+                ? "1 brouillon ne compte pas encore"
+                : `${draftCount} brouillons ne comptent pas encore`}
+            </strong>
+            Tant qu’une écriture reste au brouillon, elle n’entre ni dans la
+            trésorerie, ni dans les totaux, ni dans le bilan de l’année.
+          </p>
+          <Button
+            type="button"
+            icon={CheckCheck}
+            onClick={() => setConfirmingPostAll(true)}
+          >
+            {draftCount === 1 ? "Valider le brouillon" : "Tout valider"}
+          </Button>
+        </section>
+      )}
+      {/* Ici, et non avec la liste : le bandeau reste visible quand un filtre
+          vide la liste, et sa confirmation doit s'ouvrir quand même. */}
+      <ConfirmDialog
+        open={confirmingPostAll}
+        title={
+          drafts.length === 1
+            ? "Valider le brouillon ?"
+            : `Valider les ${drafts.length} brouillons ?`
+        }
+        description={postAllDescription(drafts)}
+        confirmLabel={drafts.length === 1 ? "Valider" : "Tout valider"}
+        tone="primary"
+        loading={postingAll}
+        onCancel={() => setConfirmingPostAll(false)}
+        onConfirm={postAll}
+      />
 
       {editor && (
         <AccountingModal
@@ -964,6 +1032,21 @@ export function AccountingManager({
       )}
     </div>
   );
+}
+
+/** Ce que la validation en lot va faire entrer dans les comptes, et ce qu'elle fige. */
+function postAllDescription(drafts: AccountingEntryView[]) {
+  const total = (type: AccountingEntryView["type"]) =>
+    drafts
+      .filter((entry) => entry.type === type)
+      .reduce((sum, entry) => sum + entry.amountCents, 0);
+  const income = total("income");
+  const expense = total("expense");
+  const montants = [
+    income > 0 ? `${formatEuros(income)} de recettes` : "",
+    expense > 0 ? `${formatEuros(expense)} de dépenses` : "",
+  ].filter(Boolean);
+  return `${montants.length > 0 ? `${montants.join(" et ")} entreront dans les comptes. ` : ""}Une écriture validée ne se supprime plus, et son montant, sa date et son compte ne changent plus. Sa catégorie, son libellé et son justificatif restent modifiables.`;
 }
 
 function AccountingWorkspaceTab({
