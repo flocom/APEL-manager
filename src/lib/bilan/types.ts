@@ -63,6 +63,11 @@ export const bilanDonneesSchema = z.object({
   annee: z.string().regex(/^\d{4}-\d{4}$/),
   /** Instant du calcul, ISO : la date des chiffres quand ils sont figés. */
   calculeLe: z.string(),
+  /**
+   * L'année n'était pas finie au moment du calcul. Le bilan ne la compare
+   * alors pas à l'année d'avant, et parle de trésorerie « à ce jour ».
+   */
+  enCours: z.boolean().default(false),
   /** Manifestations publiées et tenues, de la rentrée à l'été. */
   evenements: z.array(bilanEvenementSchema),
   /** Manifestations publiées puis annulées : dites, pas comptées. */
@@ -94,8 +99,9 @@ export const bilanDonneesSchema = z.object({
     /** Brouillons datés dans l'année : ils ne sont pas comptés. */
     brouillons: nombre,
     /**
-     * Trésorerie au dernier jour de l'année. Nulle quand elle ne peut pas être
-     * établie : la somme des écritures n'est pas la trésorerie.
+     * Trésorerie au dernier jour de l'année — ou au jour du calcul si l'année
+     * est en cours. Nulle quand elle ne peut pas être établie : la somme des
+     * écritures n'est pas la trésorerie.
      */
     tresorerieFinCents: centimes.nullable(),
   }),
@@ -188,7 +194,10 @@ const ID = z.string().trim().min(1).max(40);
 const photoSchema = z
   .string()
   .regex(
-    /^\/api\/uploads\/media-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/[^/?#]+$/,
+    // Même alphabet que les noms de fichiers enregistrés (`lib/uploads.ts`) :
+    // une barre oblique inversée, que le navigateur lit comme un « / »,
+    // ferait pointer l'image ailleurs que sur un fichier déposé.
+    /^\/api\/uploads\/media-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/[A-Za-z0-9._-]+$/,
     "Importez la photo depuis cet écran.",
   );
 
@@ -205,6 +214,12 @@ export const bilanContenuSchema = z.object({
   dateAg: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
+    // Un vrai jour du calendrier : « 2026-13-45 » passait la forme et faisait
+    // échouer la mise en page, « 2026-02-31 » devenait le 3 mars en silence.
+    .refine((jour) => {
+      const instant = new Date(`${jour}T12:00:00Z`);
+      return !Number.isNaN(instant.getTime()) && instant.toISOString().slice(0, 10) === jour;
+    }, "Cette date n’existe pas.")
     .nullable()
     .default(null),
   lieuAg: texte(100),

@@ -81,6 +81,21 @@ function exigerAnnee(annee: string): void {
 }
 
 /**
+ * Pour écrire : une année que l'on peut raisonnablement préparer, de dix ans
+ * en arrière jusqu'à l'année en cours. Sans cette borne, une adresse saisie à
+ * la main (« /bilan/2000-2001 ») créait une ligne que rien ne supprime, et qui
+ * allongeait le menu des années pour tout le monde.
+ */
+function exigerAnneeModifiable(annee: string, now: Date): void {
+  exigerAnnee(annee);
+  const debut = Number(annee.slice(0, 4));
+  const courant = Number(schoolYearOf(now).slice(0, 4));
+  if (debut > courant || debut < courant - 10) {
+    throw new HttpError(400, "Le bilan de cette année ne peut pas être préparé.");
+  }
+}
+
+/**
  * L'année dont on fait le bilan quand rien n'est précisé.
  *
  * L'assemblée générale se tient presque toujours à la rentrée et porte sur
@@ -295,6 +310,8 @@ async function comptesDe(debut: Date, fin: Date): Promise<Comptes> {
  * faux lu devant les adhérents, la ligne disparaît.
  */
 async function tresorerieAuTerme(fin: Date): Promise<number | null> {
+  // `fin` : borne exclue — la fin de l'année, ou l'instant du calcul si
+  // l'année est en cours.
   const comptes = await db
     .select({
       id: financialAccounts.id,
@@ -497,7 +514,9 @@ export async function getAnnualReviewData(
         .orderBy(asc(events.startAt))
         .limit(6),
       anneePrecedente(annee, now),
-      tresorerieAuTerme(fin),
+      // Année en cours : la trésorerie est celle du jour, pas celle d'une fin
+      // d'année qui n'est pas arrivée.
+      tresorerieAuTerme(jusqua),
     ]);
 
   const tenues = manifestations.filter((ligne) => ligne.cancelledAt === null);
@@ -561,17 +580,21 @@ export async function getAnnualReviewData(
     };
   });
 
+  // La moyenne ne se dit que si chaque réunion a reçu des réponses : calculée
+  // sur les seules réunions renseignées, puis affichée à côté du nombre total,
+  // elle prêterait dix participants à des réunions dont on ne sait rien.
   const avecReponses = reunions.filter((reunion) => reunion.oui > 0);
 
   return {
     annee,
     calculeLe: now.toISOString(),
+    enCours: now < fin,
     evenements,
     annulations: manifestations.length - tenues.length,
     reunions: {
       nombre: reunions.length,
       presencesMoyennes:
-        avecReponses.length === 0
+        avecReponses.length === 0 || avecReponses.length !== reunions.length
           ? null
           : Math.round(
               (avecReponses.reduce((somme, reunion) => somme + reunion.oui, 0) /
@@ -669,7 +692,8 @@ export async function getAnnualReview(annee: string, now = new Date()): Promise<
     identite,
     version: ligne?.version ?? 0,
     figeLe: fige && ligne?.frozenAt ? ligne.frozenAt.toISOString() : null,
-    enregistreLe: ligne ? ligne.updatedAt.toISOString() : null,
+    // Une ligne créée par le seul gel des chiffres n'a encore aucun texte.
+    enregistreLe: ligne && ligne.version > 0 ? ligne.updatedAt.toISOString() : null,
   };
 }
 
@@ -685,9 +709,9 @@ export async function saveAnnualReview(
   version: number,
   actor: AuditActor,
 ): Promise<{ version: number; enregistreLe: string }> {
-  exigerAnnee(annee);
-  const contenu: BilanContenu = bilanContenuSchema.parse(input);
   const now = new Date();
+  exigerAnneeModifiable(annee, now);
+  const contenu: BilanContenu = bilanContenuSchema.parse(input);
 
   return db.transaction(async (tx) => {
     let enregistree: number;
@@ -760,20 +784,38 @@ export async function setAnnualReviewFrozen(
   actor: AuditActor,
   now = new Date(),
 ): Promise<{ figeLe: string | null; donnees: BilanDonnees }> {
-  exigerAnnee(annee);
+  exigerAnneeModifiable(annee, now);
   const donnees = await getAnnualReviewData(annee, now);
 
   await db.transaction(async (tx) => {
+    const [ligne] = await tx
+      .select({ frozenAt: annualReviews.frozenAt })
+      .from(annualReviews)
+      .where(eq(annualReviews.schoolYear, annee))
+      .for("update");
+    // Figer par-dessus des chiffres figés les remplacerait par ceux du jour :
+    // un onglet resté ouvert depuis avant l'assemblée suffirait à perdre les
+    // chiffres qu'elle a approuvés. Il faut d'abord les rendre aux données,
+    // en connaissance de cause.
+    if (figer && ligne?.frozenAt) {
+      throw new HttpError(
+        409,
+        "Les chiffres de ce bilan sont déjà figés. Rechargez la page ; pour les arrêter à une autre date, rendez-les d’abord aux données.",
+      );
+    }
     const gel = figer
       ? { frozenData: donnees as unknown as Record<string, unknown>, frozenAt: now }
       : { frozenData: null, frozenAt: null };
-    await tx
-      .insert(annualReviews)
-      .values({ schoolYear: annee, ...gel, updatedBy: actor.userId, updatedAt: now })
-      .onConflictDoUpdate({
-        target: annualReviews.schoolYear,
-        set: { ...gel, updatedBy: actor.userId, updatedAt: now },
-      });
+    // Ni `updatedAt` ni `updatedBy` : ils disent qui a écrit les textes, et
+    // figer n'en écrit aucun. Le journal d'audit garde qui a figé, et quand.
+    if (ligne) {
+      await tx.update(annualReviews).set(gel).where(eq(annualReviews.schoolYear, annee));
+    } else if (figer) {
+      await tx.insert(annualReviews).values({ schoolYear: annee, ...gel, updatedAt: now });
+    } else {
+      // Rien n'était figé, et rien n'existe : il n'y a rien à écrire.
+      return;
+    }
     await recordAudit(
       actor,
       figer ? "annual_review.freeze" : "annual_review.unfreeze",
@@ -782,6 +824,8 @@ export async function setAnnualReviewFrozen(
       figer
         ? {
             manifestations: donnees.evenements.length,
+            benevoles: donnees.benevolat.personnes,
+            adherents: donnees.adherents.actifs,
             recettesCents: donnees.comptes.recettesCents,
             depensesCents: donnees.comptes.depensesCents,
             brouillons: donnees.comptes.brouillons,

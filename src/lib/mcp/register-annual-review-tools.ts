@@ -25,7 +25,7 @@ export function registerAnnualReviewTools(server: McpServer, principal: McpPrinc
     {
       title: "Bilan de l’année",
       description:
-        "Relit une année scolaire pour l’assemblée générale : manifestations tenues, bénévoles, adhésions, recettes et dépenses validées, trésorerie de fin d’année, et la liste des pages du bilan projeté. Sans année, celle sur laquelle porte la prochaine assemblée.",
+        "Relit une année scolaire pour l’assemblée générale : manifestations tenues, bénévoles, adhésions, recettes et dépenses validées, trésorerie de fin d’année (à ce jour si l’année est en cours), et la liste des pages du bilan projeté. Sans année, celle sur laquelle porte la prochaine assemblée.",
       inputSchema: z.object({
         schoolYear: z
           .string()

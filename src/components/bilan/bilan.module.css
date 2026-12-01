@@ -773,6 +773,7 @@
 
 /* Les bénévoles de chaque rendez-vous : une silhouette et leur nombre. */
 .aide {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0.3em;
@@ -1743,13 +1744,16 @@
   transition: opacity 0.25s ease;
 }
 
+/* Invisibles, elles ne se touchent pas non plus : un appui au bas d'un écran
+   tactile activerait sinon un bouton que personne ne voit. */
 .commandesDiscretes {
   opacity: 0;
+  pointer-events: none;
 }
 
-.commandes:hover,
 .commandes:focus-within {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .commandes button,

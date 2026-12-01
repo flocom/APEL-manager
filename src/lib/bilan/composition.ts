@@ -63,7 +63,25 @@ export function nombre(valeur: number): string {
 
 /** « 11 043 € » : à l'écran d'une salle, les centimes sont du bruit. */
 export function eurosRonds(cents: number): string {
-  return EUROS_RONDS.format(Math.round(cents / 100));
+  const euros = eurosEntiers(Math.abs(cents));
+  const montant = EUROS_RONDS.format(euros);
+  return cents < 0 && euros > 0 ? `−\u00a0${montant}` : montant;
+}
+
+function eurosEntiers(cents: number): number {
+  return Math.round(cents / 100);
+}
+
+/**
+ * L'écart entre deux montants, tel qu'il se lira à l'écran, en centimes.
+ *
+ * La soustraction se fait sur les euros déjà arrondis, pas sur les centimes :
+ * « 11 043 € » moins « 8 989 € » doit donner « 2 054 € », même si le calcul au
+ * centime près arrondirait à 2 055. Une salle qui refait l'opération de tête
+ * et trouve un euro d'écart ne croit plus le reste de la page.
+ */
+function ecartAffiche(recettesCents: number, depensesCents: number): number {
+  return (eurosEntiers(recettesCents) - eurosEntiers(depensesCents)) * 100;
 }
 
 /** « + 1 240 € » ou « − 85 € » : le signe se lit, il ne se devine pas à la couleur. */
@@ -259,6 +277,7 @@ export type PageBilan = Base &
         parRecettes: LigneClassement[];
         parDepenses: LigneClassement[];
         tresorerie: string | null;
+        tresorerieLibelle: string;
         comparaison: string | null;
         brouillons: number;
       }
@@ -321,7 +340,7 @@ export function donneesRetenues(donnees: BilanDonnees, contenu: BilanContenu): B
  * plus fort que l'année ait laissé, et se rabat sur une phrase sans chiffre
  * plutôt que d'en afficher un petit.
  */
-export function manchetteProposee(donnees: BilanDonnees, identite: BilanIdentite): string {
+export function manchetteProposee(donnees: BilanDonnees, _identite?: BilanIdentite): string {
   const n = donnees.evenements.length;
   const b = donnees.benevolat.personnes;
   if (n >= 3 && b >= SEUIL_PERSONNES) {
@@ -331,23 +350,46 @@ export function manchetteProposee(donnees: BilanDonnees, identite: BilanIdentite
   if (donnees.adherents.actifs >= SEUIL_PERSONNES) {
     return `${nombre(donnees.adherents.actifs)} familles réunies autour de l’école`;
   }
-  if (n >= 1) return `Une année de rencontres à ${nomCourt(identite.schoolName)}`;
+  if (n >= 1) return "Une année de rencontres autour de l’école";
   return "Une année au service des familles";
 }
 
-function nomCourt(ecole: string): string {
-  const propre = ecole.trim();
-  return propre && propre !== "Votre établissement" ? propre : "l’école";
-}
-
-export function chapoPropose(donnees: BilanDonnees, identite: BilanIdentite): string {
+/*
+ * Les textes proposés ne citent pas le nom de l'association dans la phrase :
+ * « de APEL Sainte-Marie », « à École du Bourg », « ce que Les Parents a
+ * fait » — aucun gabarit ne sait accorder un nom propre qu'il ne connaît pas.
+ * Le nom est en tête de chaque page ; la phrase dit « nous ».
+ */
+export function chapoPropose(donnees: BilanDonnees, _identite?: BilanIdentite): string {
   const tenues = donnees.evenements;
   if (tenues.length >= 2) {
     const premier = tenues[0];
     const dernier = tenues[tenues.length - 1];
-    return `De «\u00a0${premier.titre}\u00a0» en ${mois(premier.date)} à «\u00a0${dernier.titre}\u00a0» en ${mois(dernier.date)}, retour sur l’année ${donnees.annee} de ${identite.associationName}.`;
+    const debut = mois(premier.date);
+    const fin = mois(dernier.date);
+    return debut === fin
+      ? `De «\u00a0${premier.titre}\u00a0» à «\u00a0${dernier.titre}\u00a0», retour sur notre année ${donnees.annee}.`
+      : `De «\u00a0${premier.titre}\u00a0» en ${debut} à «\u00a0${dernier.titre}\u00a0» en ${fin}, retour sur notre année ${donnees.annee}.`;
   }
-  return `Ce que ${identite.associationName} a fait en ${donnees.annee}, et ce que nous voulons faire ensemble l’an prochain.`;
+  return `Ce que nous avons fait en ${donnees.annee}, et ce que nous voulons faire ensemble l’an prochain.`;
+}
+
+/**
+ * L'année est-elle encore loin de sa fin ? En mai et juin, une assemblée de
+ * fin d'année parle d'une année « qui s'achève » ; en décembre, non.
+ */
+function anneeBienEntamee(donnees: BilanDonnees): boolean {
+  if (!donnees.enCours) return true;
+  const moisDuCalcul = Number(formatInTimeZone(new Date(donnees.calculeLe), APP_TIMEZONE, "M"));
+  return moisDuCalcul === 5 || moisDuCalcul === 6;
+}
+
+/**
+ * L'année d'avant, pour comparer — sauf si l'année du bilan n'est pas finie :
+ * quatre mois contre douze, « 42 familles de moins » serait faux et alarmant.
+ */
+function anneeDeComparaison(donnees: BilanDonnees): BilanDonnees["precedente"] {
+  return donnees.enCours ? null : donnees.precedente;
 }
 
 /**
@@ -357,14 +399,16 @@ export function chapoPropose(donnees: BilanDonnees, identite: BilanIdentite): st
  * sans donnée donne un texte plus court, sans chiffre — jamais un texte qui
  * parle de manifestations qui n'ont pas eu lieu.
  */
-export function editoPropose(donnees: BilanDonnees, identite: BilanIdentite): string[] {
+export function editoPropose(donnees: BilanDonnees, _identite?: BilanIdentite): string[] {
   const paragraphes: string[] = [];
   const tenues = donnees.evenements;
   const benevoles = donnees.benevolat.personnes;
   const adherents = donnees.adherents.actifs;
 
   paragraphes.push(
-    `L’année ${donnees.annee} s’achève. Cette assemblée est le moment de regarder ensemble ce que ${identite.associationName} a fait, et de décider de ce que nous voulons en faire.`,
+    anneeBienEntamee(donnees)
+      ? `L’année ${donnees.annee} s’achève. Cette assemblée est le moment de regarder ensemble ce que notre association a fait, et de décider de ce que nous voulons en faire.`
+      : `L’année ${donnees.annee} est en cours. Cette assemblée est le moment de regarder ensemble ce que notre association a déjà fait, et de décider de la suite.`,
   );
 
   const faits: string[] = [];
@@ -376,20 +420,22 @@ export function editoPropose(donnees: BilanDonnees, identite: BilanIdentite): st
     faits.push(`Nous nous sommes retrouvés autour de «\u00a0${tenues[0].titre}\u00a0».`);
   }
   if (benevoles >= SEUIL_PERSONNES) {
+    // Une phrase qui tient seule : elle ne renvoie pas à la manifestation
+    // citée juste avant, qui n'a mobilisé qu'une partie de ces bénévoles.
     faits.push(
-      `Rien de cela n’aurait eu lieu sans les ${nombre(benevoles)} parents qui ont donné de leur temps.`,
+      `${nombre(benevoles)} parents ont donné de leur temps cette année : sans eux, rien n’aurait lieu.`,
     );
   }
   if (adherents >= SEUIL_PERSONNES) {
     faits.push(`${nombre(adherents)} familles nous ont fait confiance en adhérant.`);
   }
   if (donnees.comptes.ecritures >= SEUIL_ECRITURES) {
-    const resultat = donnees.comptes.recettesCents - donnees.comptes.depensesCents;
+    const resultat = ecartAffiche(donnees.comptes.recettesCents, donnees.comptes.depensesCents);
     faits.push(
       `Côté comptes, nous avons collecté ${eurosRonds(donnees.comptes.recettesCents)} et dépensé ${eurosRonds(donnees.comptes.depensesCents)}${
-        Math.round(resultat / 100) > 0
+        resultat > 0
           ? ` : il reste ${eurosRonds(resultat)}.`
-          : Math.round(resultat / 100) < 0
+          : resultat < 0
             ? ` : il manque ${eurosRonds(-resultat)}.`
             : "."
       }`,
@@ -469,7 +515,7 @@ export function chiffresCles(brutes: BilanDonnees, contenu: BilanContenu): Chiff
     source: "bureau",
     picto: "etoile",
   }));
-  const avant = donnees.precedente;
+  const avant = anneeDeComparaison(donnees);
   const ajouter = (picto: PictoId, valeur: string, libelle: string, detail = "") =>
     chiffres.push({ valeur, libelle, detail, source: "donnees", picto });
 
@@ -479,7 +525,9 @@ export function chiffresCles(brutes: BilanDonnees, contenu: BilanContenu): Chiff
       "fanion",
       nombre(tenues.length),
       "manifestations organisées",
-      `de ${mois(tenues[0].date)} à ${mois(tenues[tenues.length - 1].date)}`,
+      mois(tenues[0].date) === mois(tenues[tenues.length - 1].date)
+        ? `en ${mois(tenues[0].date)}`
+        : `de ${mois(tenues[0].date)} à ${mois(tenues[tenues.length - 1].date)}`,
     );
   }
   if (donnees.benevolat.personnes >= SEUIL_PERSONNES) {
@@ -507,11 +555,13 @@ export function chiffresCles(brutes: BilanDonnees, contenu: BilanContenu): Chiff
     0,
   );
   if (financees > 0) {
+    // Seules les actions chiffrées font ce montant : les autres ne se comptent pas ici.
+    const chiffreesIci = contenu.actions.filter((action) => (action.montantCents ?? 0) > 0).length;
     ajouter(
       "euro",
       eurosRonds(financees),
       "pour les élèves et l’école",
-      `${nombre(contenu.actions.length)} ${pluriel(contenu.actions.length, "action financée", "actions financées")}`,
+      `${nombre(chiffreesIci)} ${pluriel(chiffreesIci, "action financée", "actions financées")}`,
     );
   } else if (donnees.comptes.ecritures >= SEUIL_ECRITURES && donnees.comptes.recettesCents > 0) {
     ajouter(
@@ -530,12 +580,15 @@ export function chiffresCles(brutes: BilanDonnees, contenu: BilanContenu): Chiff
     );
   }
   if (donnees.reunions.nombre >= 2) {
+    const presents = donnees.reunions.presencesMoyennes
+      ? Math.round(donnees.reunions.presencesMoyennes)
+      : 0;
     ajouter(
       "bulle",
       nombre(donnees.reunions.nombre),
-      "réunions de l’équipe",
-      donnees.reunions.presencesMoyennes
-        ? `${nombre(Math.round(donnees.reunions.presencesMoyennes))} participants annoncés en moyenne`
+      "réunions dans l’année",
+      presents >= 1
+        ? `${nombre(presents)} ${pluriel(presents, "participant annoncé", "participants annoncés")} en moyenne`
         : "",
     );
   }
@@ -587,10 +640,8 @@ function faitsDe(evenement: BilanEvenement): string {
   if (evenement.benevoles >= 2) {
     faits.push(`${nombre(evenement.benevoles)} bénévoles sur le pont`);
   }
-  const net = evenement.recettesCents - evenement.depensesCents;
-  if (evenement.recettesCents > 0 && net > 0) {
-    faits.push(`${eurosRonds(net)} de bénéfice`);
-  }
+  const net = ecartAffiche(evenement.recettesCents, evenement.depensesCents);
+  if (net > 0) faits.push(`${eurosRonds(net)} de bénéfice`);
   return faits.length > 0 ? `${majuscule(faits.join(", "))}.` : "";
 }
 
@@ -626,7 +677,9 @@ function tempsForts(donnees: BilanDonnees, contenu: BilanContenu): TempsFort[] {
       return {
         titre: evenement.titre,
         date: majuscule(
-          formatInTimeZone(new Date(evenement.date), APP_TIMEZONE, "EEEE d MMMM", { locale: fr }),
+          formatInTimeZone(new Date(evenement.date), APP_TIMEZONE, "EEEE d MMMM", {
+            locale: fr,
+          }).replace(/ 1 /, " 1er "),
         ),
         texte: [recit, faitsDe(evenement)].filter(Boolean).join(" "),
         photo: null,
@@ -743,7 +796,7 @@ export function composerBilan(
   const brouillons: Brouillon[] = [];
   const chiffres = chiffresCles(donnees, contenu);
   const listees = donnees.evenements;
-  const avant = donnees.precedente;
+  const avant = anneeDeComparaison(donnees);
 
   // — La une
   const manchette = contenu.manchette || manchetteProposee(donnees, identite);
@@ -880,7 +933,7 @@ export function composerBilan(
   // — Les comptes
   const comptes = donnees.comptes;
   if (comptes.ecritures >= SEUIL_ECRITURES) {
-    const resultat = comptes.recettesCents - comptes.depensesCents;
+    const resultat = ecartAffiche(comptes.recettesCents, comptes.depensesCents);
     brouillons.push({
       type: "comptes",
       section: "comptes",
@@ -891,7 +944,7 @@ export function composerBilan(
       ecart: eurosRonds(Math.abs(resultat)),
       resultatPositif: resultat >= 0,
       phrase:
-        Math.round(resultat / 100) === 0
+        resultat === 0
           ? "Nous avons dépensé ce que nous avons collecté : les comptes sont à l’équilibre."
           : resultat > 0
             ? `Nous avons collecté ${eurosRonds(resultat)} de plus que nous n’avons dépensé.`
@@ -900,6 +953,9 @@ export function composerBilan(
       parDepenses: classer(comptes.depenses),
       tresorerie:
         comptes.tresorerieFinCents === null ? null : eurosRonds(comptes.tresorerieFinCents),
+      tresorerieLibelle: donnees.enCours
+        ? "En banque et en caisse à ce jour"
+        : "En banque et en caisse en fin d’année",
       comparaison:
         avant && avant.ecritures >= SEUIL_ECRITURES
           ? `En ${avant.annee} : ${eurosRonds(avant.recettesCents)} de recettes, ${eurosRonds(avant.depensesCents)} de dépenses.`
@@ -913,25 +969,43 @@ export function composerBilan(
     (evenement) => evenement.recettesCents > 0 || evenement.depensesCents > 0,
   );
   if (comptes.ecritures >= SEUIL_ECRITURES && chiffrees.length >= 2) {
-    const lignes = chiffrees
-      .map((evenement) => ({
-        nom: evenement.titre,
-        netCents: evenement.recettesCents - evenement.depensesCents,
-        etiquette: eurosSignes(evenement.recettesCents - evenement.depensesCents),
-        detail: `${eurosRonds(evenement.recettesCents)} de recettes, ${eurosRonds(evenement.depensesCents)} de dépenses`,
-      }))
-      .sort((a, b) => b.netCents - a.netCents)
-      .slice(0, 8);
+    const toutes = chiffrees
+      .map((evenement) => {
+        const net = ecartAffiche(evenement.recettesCents, evenement.depensesCents);
+        return {
+          nom: evenement.titre,
+          netCents: net,
+          etiquette: eurosSignes(net),
+          detail: `${eurosRonds(evenement.recettesCents)} de recettes, ${eurosRonds(evenement.depensesCents)} de dépenses`,
+        };
+      })
+      .sort((a, b) => b.netCents - a.netCents);
+    // Au-delà de huit lignes, les plus petits montants se regroupent — mais
+    // rien ne disparaît : couper la liste par le bas ferait sortir les
+    // déficits de la page, et les lignes ne feraient plus le total annoncé.
+    const LIGNES = 8;
+    let lignes = toutes;
+    if (toutes.length > LIGNES) {
+      const parPoids = [...toutes].sort((a, b) => Math.abs(b.netCents) - Math.abs(a.netCents));
+      const gardees = new Set(parPoids.slice(0, LIGNES - 1));
+      const reste = toutes.filter((ligne) => !gardees.has(ligne));
+      const net = reste.reduce((somme, ligne) => somme + ligne.netCents, 0);
+      lignes = [
+        ...toutes.filter((ligne) => gardees.has(ligne)),
+        {
+          nom: `${nombre(reste.length)} autres manifestations`,
+          netCents: net,
+          etiquette: eurosSignes(net),
+          detail: "regroupées",
+        },
+      ].sort((a, b) => b.netCents - a.netCents);
+    }
     brouillons.push({
       type: "manifestations",
       section: "manifestations",
       lignes,
-      total: eurosSignes(
-        chiffrees.reduce(
-          (somme, evenement) => somme + evenement.recettesCents - evenement.depensesCents,
-          0,
-        ),
-      ),
+      // Le total est la somme des lignes telles qu'elles sont écrites.
+      total: eurosSignes(toutes.reduce((somme, ligne) => somme + ligne.netCents, 0)),
     });
   }
 

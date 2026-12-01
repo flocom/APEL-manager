@@ -543,12 +543,13 @@ function Agenda({ page }: { page: Extract<PageBilan, { type: "agenda" }> }) {
                   <span className={styles.nombre}>{evenement.jour}</span>
                   <span className={styles.intertitre}>{evenement.titre}</span>
                   {evenement.benevoles > 0 ? (
-                    <span
-                      className={styles.aide}
-                      title={`${evenement.benevoles} bénévole${evenement.benevoles > 1 ? "s" : ""}`}
-                    >
+                    <span className={styles.aide}>
                       <Picto id="personne" />
-                      {evenement.benevoles}
+                      <span aria-hidden="true">{evenement.benevoles}</span>
+                      {/* Le nombre seul ne dit rien à qui ne voit pas la silhouette. */}
+                      <span className={styles.lecteur}>
+                        {evenement.benevoles} bénévole{evenement.benevoles > 1 ? "s" : ""}
+                      </span>
                     </span>
                   ) : null}
                 </li>
@@ -751,7 +752,7 @@ function Comptes({ page }: { page: Extract<PageBilan, { type: "comptes" }> }) {
       <div className={styles.notes}>
         {page.tresorerie ? (
           <span>
-            En banque et en caisse en fin d’année : <strong>{page.tresorerie}</strong>
+            {page.tresorerieLibelle}&nbsp;: <strong>{page.tresorerie}</strong>
           </span>
         ) : null}
         {page.comparaison ? <span>{page.comparaison}</span> : null}

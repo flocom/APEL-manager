@@ -49,6 +49,11 @@ export function PresentationBilan({
   useEffect(() => {
     function surTouche(event: KeyboardEvent) {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+      // Entrée et Espace activent le bouton qui a le focus (Quitter,
+      // Imprimer) : les capturer ici rendait la barre inutilisable au clavier.
+      const surCommande =
+        event.target instanceof Element && event.target.closest("nav") !== null;
+      if (surCommande && (event.key === " " || event.key === "Enter")) return;
       switch (event.key) {
         case "ArrowRight":
         case "ArrowDown":

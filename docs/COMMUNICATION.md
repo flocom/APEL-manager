@@ -161,12 +161,25 @@ Les chiffres ne se saisissent pas : ils sont relus à chaque affichage.
 | Les bénévoles | Créneaux et inscriptions | Les personnes distinctes — par adresse e-mail, sinon par compte, sinon par nom : un parent présent à trois fêtes compte une fois. Les heures ne sont comptées que pour les créneaux qui ont un début et une fin. |
 | Les adhérents | Adhérents | Les fiches actives de l’année ; les cotisations et les dons effectivement réglés. |
 | Les comptes | Comptabilité | Les écritures **validées** datées dans l’année. Les brouillons ne comptent pas, et la page le dit quand il en reste. Les retraits et versements d’espèces importés d’un relevé (une sortie de la banque, une entrée en caisse) sont écartés : ils gonfleraient recettes et dépenses du même montant. |
-| Les comptes par manifestation | Comptabilité | Toutes les écritures validées rattachées à la manifestation, comme l’onglet Budget de sa fiche. |
+| Les comptes par manifestation | Comptabilité | Toutes les écritures validées rattachées à la manifestation, quelle que soit leur date — comme l’onglet Budget de sa fiche, mouvements internes d’espèces en moins. Seules les manifestations tenues y figurent : le coût d’une manifestation annulée reste dans la page des comptes. Au-delà de huit, les plus petits montants sont regroupés en une ligne. |
 | L’an prochain | Événements | Les manifestations publiées de l’année suivante, pas encore passées. |
 
 La trésorerie de fin d’année n’est affichée que si elle peut être établie : il
 faut un solde de départ sur au moins un compte, et aucun solde de départ
 postérieur à la fin de l’année.
+
+Les montants sont affichés à l’euro, et les écarts (« il reste… », le résultat
+d’une manifestation) sont calculés sur ces montants arrondis : ce que la salle
+lit s’additionne.
+
+**Limite connue** — un virement entre deux comptes de l’association (compte
+courant vers livret, par exemple) saisi comme une dépense d’un côté et une
+recette de l’autre compte des deux côtés : seuls les mouvements d’espèces
+créés par l’import d’un relevé sont reconnus comme internes.
+
+**Année en cours** — le bilan d’une année qui n’est pas finie ne compte que ce
+qui a déjà eu lieu, ne se compare pas à l’année précédente (quatre mois contre
+douze ne disent rien), et parle de trésorerie « à ce jour ».
 
 ### Quand l’année a laissé peu de données
 
@@ -202,16 +215,18 @@ prend le bleu et le turquoise de l’application.
 Chaque page tient en une idée et la montre avant de l’écrire : des silhouettes
 que l’on compte (au-delà de soixante, une silhouette en vaut plusieurs, et la
 légende le dit), une frise des mois, deux barres pour ce qui est entré et ce
-qui est sorti. Les graphiques n’emploient qu’une couleur par série, écrivent
-leurs valeurs en clair et sont doublés d’un tableau pour les lecteurs d’écran.
+qui est sorti. Les graphiques n’emploient qu’une couleur par série et écrivent
+leurs valeurs en clair ; pour les lecteurs d’écran, les classements sont
+doublés d’un tableau, et les autres images (silhouettes, jauge, balance des
+comptes) portent une description.
 
 Les photos des temps forts vont dans le scope privé `media`, comme celles de la
 vidéo, et ne s’affichent qu’une fois le droit à l’image attesté.
 
 ### Présenter et imprimer
 
-**Présenter** ouvre le bilan en plein écran, une page à la fois : flèches,
-espace ou clic pour avancer, `F` pour le plein écran. **Imprimer ou PDF**
+**Présenter** ouvre le bilan dans un nouvel onglet, une page à la fois :
+flèches, espace ou clic pour avancer, `F` (ou le bouton) pour le plein écran. **Imprimer ou PDF**
 sort toutes les pages au format 16/9 (33,87 × 19,05 cm) : le PDF s’ouvre dans
 n’importe quel logiciel de projection, et une imprimante l’ajuste à sa feuille.
 
@@ -221,7 +236,9 @@ Tant que rien n’est figé, le bilan suit les données : une écriture validée
 veille de l’assemblée y figure. Une fois l’assemblée tenue, **Figer les
 chiffres** arrête le bilan tel qu’il a été présenté — une écriture saisie en
 retard ne le modifie plus — et la mention de bas de page porte la date de cet
-arrêt. « Suivre de nouveau les données » revient en arrière.
+arrêt. « Suivre de nouveau les données » revient en arrière ; des chiffres
+figés ne se figent pas une seconde fois par-dessus les premiers. La comparaison
+avec l’année précédente, elle, est toujours relue dans les données.
 
 ### Depuis Claude.ai
 
