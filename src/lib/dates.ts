@@ -142,3 +142,25 @@ export function schoolYearStart(schoolYear: string): Date {
   const start = Number(schoolYear.slice(0, 4));
   return fromZonedTime(`${start}-07-01T00:00:00`, APP_TIMEZONE);
 }
+
+/**
+ * Premier instant qui n'appartient plus à l'année scolaire : le 1er juillet
+ * suivant, minuit à Paris. Une borne exclue, pour s'écrire `start <= t < end`
+ * sans se demander à quelle milliseconde finit le 30 juin.
+ */
+export function schoolYearEnd(schoolYear: string): Date {
+  const start = Number(schoolYear.slice(0, 4));
+  return fromZonedTime(`${start + 1}-07-01T00:00:00`, APP_TIMEZONE);
+}
+
+/** L'année scolaire d'avant : « 2025-2026 » pour « 2026-2027 ». */
+export function previousSchoolYear(schoolYear: string): string {
+  const start = Number(schoolYear.slice(0, 4));
+  return `${start - 1}-${start}`;
+}
+
+/** L'année scolaire d'après : « 2027-2028 » pour « 2026-2027 ». */
+export function nextSchoolYear(schoolYear: string): string {
+  const start = Number(schoolYear.slice(0, 4));
+  return `${start + 1}-${start + 2}`;
+}

@@ -1,4 +1,4 @@
-import { ChevronRight, Clapperboard, Megaphone } from "lucide-react";
+import { ChevronRight, Clapperboard, Megaphone, Newspaper } from "lucide-react";
 import Link from "next/link";
 
 import { PageHeader } from "@/components/ui";
@@ -34,6 +34,31 @@ export default async function CommunicationPage() {
             donner vie à l’école, faire sourire les enfants, créer des
             souvenirs, rassembler — et leur donner envie de nous rejoindre.
             Photos, musique et voix off comprises.
+          </span>
+        </span>
+        <ChevronRight
+          className="h-5 w-5 shrink-0 text-slate-400 transition-colors group-hover:text-brand-700"
+          aria-hidden="true"
+        />
+      </Link>
+
+      <Link
+        href="/dashboard/communication/bilan"
+        className="group flex items-center gap-5 rounded-2xl border-2 border-slate-200 bg-white p-5 transition-colors hover:border-brand-300 hover:bg-brand-50/40 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 sm:p-6"
+      >
+        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-brand-950 text-white">
+          <Newspaper className="h-7 w-7" aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-lg font-bold text-slate-950">
+            Bilan de l’année pour l’assemblée générale
+          </span>
+          <span className="mt-1 block text-sm leading-6 text-slate-500">
+            L’année écoulée mise en page comme un journal, à projeter en
+            assemblée ou à imprimer : manifestations, bénévoles, adhésions et
+            comptes relus dans l’application, autour du mot du bureau. Quand
+            l’année a laissé peu de données, le bilan se recompose autour de
+            vos textes — sans jamais inventer un chiffre.
           </span>
         </span>
         <ChevronRight

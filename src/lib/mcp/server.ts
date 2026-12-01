@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getAccountingSummary } from "@/lib/services/accounting";
 import { getAssociationSettings } from "@/lib/services/association-settings";
 
+import { registerAnnualReviewTools } from "./register-annual-review-tools";
 import { registerAssociationTools } from "./register-association-tools";
 import { registerCoreTools } from "./register-core-tools";
 import {
@@ -34,6 +35,7 @@ export async function createApelMcpServer(principal: McpPrincipal) {
 
   registerCoreTools(server, principal, association);
   registerAssociationTools(server, principal, association);
+  registerAnnualReviewTools(server, principal);
 
   server.registerResource(
     "association-profile",
