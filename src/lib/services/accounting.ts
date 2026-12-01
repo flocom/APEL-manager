@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { HttpError } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
@@ -418,6 +418,212 @@ export async function createAccountingEntry(
   return entry;
 }
 
+/**
+ * Ce qu'une écriture validée laisse encore compléter ou corriger : ce qui la
+ * DÉCRIT. Ce qui FAIT le mouvement d'argent — montant, date, sens, compte de
+ * trésorerie — ne bouge plus une fois validé : c'est le relevé de la banque
+ * (ou la pièce) qui fait foi, et le solde du compte en dépend.
+ *
+ * La règle était plus stricte : rien ne se modifiait après validation. Elle
+ * ne tenait plus dès lors que l'import des relevés valide d'office les
+ * écritures qu'il crée (voir `bank-imports.ts`) : une opération importée sans
+ * catégorie serait restée inclassable, et son justificatif, qui arrive souvent
+ * après elle, impossible à remplacer. Classer une écriture ne change pas ce
+ * qu'elle pèse dans la trésorerie ; en échange, chaque modification laisse une
+ * ligne au journal, avec la valeur d'avant et celle d'après.
+ */
+const CHAMPS_DESCRIPTIFS = [
+  "categoryId",
+  "eventId",
+  "label",
+  "counterparty",
+  "paymentMethod",
+  "reference",
+  "notes",
+  "attachmentUrl",
+] as const;
+
+type ChampDescriptif = (typeof CHAMPS_DESCRIPTIFS)[number];
+
+type EntryUpdate = ReturnType<typeof accountingEntryUpdateSchema.parse>;
+
+/**
+ * Complète ou corrige ce qui décrit une écriture validée (voir
+ * `CHAMPS_DESCRIPTIFS`), et refuse le reste.
+ *
+ * Un champ du mouvement renvoyé à l'identique est toléré : un outil MCP peut
+ * renvoyer l'écriture entière en n'y changeant que la catégorie. Seul un
+ * changement réel est refusé, en disant lequel.
+ *
+ * L'écriture garde son `updatedAt` : le FEC en tire sa date de validation
+ * (src/lib/accounting/fec.ts), et la classer ne la valide pas une seconde
+ * fois. La date de la modification est celle de sa ligne au journal.
+ */
+async function completerEcritureValidee(
+  id: string,
+  data: EntryUpdate,
+  actor: AuditActor,
+) {
+  return db.transaction(async (tx) => {
+    // Verrou sur la ligne : deux modifications simultanées se suivent, et le
+    // journal de la seconde part bien des valeurs laissées par la première.
+    const [current] = await tx
+      .select()
+      .from(accountingEntries)
+      .where(eq(accountingEntries.id, id))
+      .for("update");
+    if (!current) throw new HttpError(404, "Écriture comptable introuvable.");
+    if (data.version !== undefined && data.version !== current.version) {
+      throw new HttpError(
+        409,
+        "Cette écriture a été modifiée entre-temps. Rechargez la page.",
+      );
+    }
+
+    if (data.status === "draft") {
+      throw new HttpError(
+        409,
+        "Une écriture validée ne repasse pas en brouillon. Pour annuler son effet, créez une écriture corrective.",
+      );
+    }
+    const refuses = [
+      ...(data.amountCents !== undefined &&
+      data.amountCents !== current.amountCents
+        ? ["le montant"]
+        : []),
+      ...(data.occurredAt !== undefined &&
+      data.occurredAt.getTime() !== current.occurredAt.getTime()
+        ? ["la date"]
+        : []),
+      ...(data.type !== undefined && data.type !== current.type
+        ? ["le sens (recette ou dépense)"]
+        : []),
+      ...(data.accountId !== undefined &&
+      (data.accountId ?? null) !== current.accountId
+        ? ["le compte"]
+        : []),
+    ];
+    if (refuses.length > 0) {
+      const liste = new Intl.ListFormat("fr", { type: "conjunction" }).format(
+        refuses,
+      );
+      throw new HttpError(
+        409,
+        `Cette écriture est validée : ${liste} ne se ${refuses.length > 1 ? "modifient" : "modifie"} plus. Pour corriger le mouvement, créez une écriture corrective. La catégorie, l’événement, le libellé, le tiers, le mode de paiement, la référence, les notes et le justificatif restent modifiables.`,
+      );
+    }
+
+    const demande: Partial<
+      Pick<typeof accountingEntries.$inferInsert, ChampDescriptif>
+    > = {};
+    if (data.categoryId !== undefined) demande.categoryId = data.categoryId ?? null;
+    if (data.eventId !== undefined) demande.eventId = data.eventId ?? null;
+    if (data.label !== undefined) demande.label = data.label;
+    if (data.counterparty !== undefined)
+      demande.counterparty = emptyToNull(data.counterparty);
+    if (data.paymentMethod !== undefined)
+      demande.paymentMethod = emptyToNull(data.paymentMethod);
+    if (data.reference !== undefined)
+      demande.reference = emptyToNull(data.reference);
+    if (data.notes !== undefined) demande.notes = emptyToNull(data.notes);
+    if (data.attachmentUrl !== undefined)
+      demande.attachmentUrl = emptyToNull(data.attachmentUrl);
+
+    // L'écran renvoie tous les champs descriptifs : seuls ceux qui changent
+    // vraiment sont écrits et consignés, avec leur valeur d'avant et d'après.
+    const updates = { ...demande };
+    const changes: Record<string, { avant: string | null; apres: string | null }> =
+      {};
+    for (const champ of CHAMPS_DESCRIPTIFS) {
+      const apres = demande[champ];
+      if (apres === undefined || apres === current[champ]) {
+        delete updates[champ];
+        continue;
+      }
+      changes[champ] = { avant: current[champ], apres };
+    }
+    // Rien ne change : ni version consommée, ni ligne au journal.
+    if (Object.keys(changes).length === 0) return current;
+
+    // Mêmes contrôles et mêmes verrous qu'à la saisie, pour ce qui change :
+    // catégorie active et du sens de l'écriture, événement existant — et une
+    // suppression de l'un ou de l'autre attend la fin de cette modification.
+    await validateReferences(
+      {
+        type: current.type,
+        categoryId: updates.categoryId ?? undefined,
+        eventId: updates.eventId ?? undefined,
+      },
+      tx,
+    );
+
+    // La pièce remplacée ou retirée d'une écriture validée n'est pas perdue :
+    // elle retourne dans la boîte à justificatifs, sauf si une autre écriture
+    // la porte encore. Sans cela, elle partirait au nettoyage des fichiers
+    // orphelins, et le journal citerait un fichier disparu.
+    if ("attachmentUrl" in changes) {
+      await remettreJustificatifDansLaBoite(tx, current, actor, "remplacement");
+    }
+
+    const [updated] = await tx
+      .update(accountingEntries)
+      .set({ ...updates, version: current.version + 1 })
+      .where(eq(accountingEntries.id, id))
+      .returning();
+
+    // Catégorie et événement sont des identifiants : le journal garde aussi
+    // leur nom du moment, lisible sans avoir à les retrouver — et encore
+    // lisible si la catégorie est renommée ou supprimée plus tard.
+    const noms: Record<string, { avant: string | null; apres: string | null }> =
+      {};
+    if (changes.categoryId) {
+      const { avant, apres } = changes.categoryId;
+      const rows = await tx
+        .select({ id: accountingCategories.id, name: accountingCategories.name })
+        .from(accountingCategories)
+        .where(
+          inArray(
+            accountingCategories.id,
+            [avant, apres].filter((v): v is string => v !== null),
+          ),
+        );
+      const nom = (v: string | null) =>
+        rows.find((row) => row.id === v)?.name ?? null;
+      noms.categoryId = { avant: nom(avant), apres: nom(apres) };
+    }
+    if (changes.eventId) {
+      const { avant, apres } = changes.eventId;
+      const rows = await tx
+        .select({ id: events.id, title: events.title })
+        .from(events)
+        .where(
+          inArray(
+            events.id,
+            [avant, apres].filter((v): v is string => v !== null),
+          ),
+        );
+      const nom = (v: string | null) =>
+        rows.find((row) => row.id === v)?.title ?? null;
+      noms.eventId = { avant: nom(avant), apres: nom(apres) };
+    }
+
+    await recordAudit(
+      actor,
+      "accounting.update",
+      "accounting_entry",
+      id,
+      {
+        entryStatus: "posted",
+        changedFields: Object.keys(changes),
+        changes,
+        ...(Object.keys(noms).length > 0 ? { noms } : {}),
+      },
+      tx,
+    );
+    return updated;
+  });
+}
+
 export async function updateAccountingEntry(
   id: string,
   input: unknown,
@@ -425,18 +631,16 @@ export async function updateAccountingEntry(
 ) {
   const current = await getAccountingEntry(id);
   if (!current) throw new HttpError(404, "Écriture comptable introuvable.");
-  // Une écriture validée est immuable, justificatif compris : on ne remplace
-  // ni ne retire une pièce par ce chemin. Seule exception, ailleurs et
-  // étroite : `attachReceipt` (boîte à justificatifs) donne son justificatif
-  // à une écriture validée qui n'en a pas, sans rien toucher d'autre.
-  if (current.status === "posted") {
-    throw new HttpError(
-      409,
-      "Une écriture validée est immuable. Créez une écriture corrective.",
-    );
-  }
 
   const data = accountingEntryUpdateSchema.parse(input);
+  // Une écriture validée ne se modifie plus que dans ce qui la décrit :
+  // catégorie, événement, libellé, tiers, mode de paiement, référence, notes,
+  // justificatif. Le mouvement lui-même est verrouillé. Une écriture validée
+  // ne redevient jamais un brouillon : ce qui suit ne vaut que pour eux.
+  if (current.status === "posted") {
+    return completerEcritureValidee(id, data, actor);
+  }
+
   const statutFinal = data.status ?? current.status;
   const evenementFinal =
     data.eventId !== undefined ? data.eventId : current.eventId;
@@ -654,15 +858,15 @@ export async function listAccountingCategoriesWithUsage(): Promise<
  * Modifie une catégorie comptable.
  *
  * Le SENS d'une catégorie (recette ou dépense) ne change plus dès qu'une
- * écriture s'y rattache : les écritures validées sont immuables, et faire
- * passer « Dons reçus » en dépenses les aurait rangées du mauvais côté du
+ * écriture s'y rattache : le sens d'une écriture validée ne change plus, et
+ * faire passer « Dons reçus » en dépenses les aurait rangées du mauvais côté du
  * résultat sans en toucher une seule. Même règle que pour le type d'un compte
  * de trésorerie : on désactive la catégorie, on en crée une autre.
  *
  * Le NOM, lui, reste modifiable, et c'est un choix. Une catégorie est une
  * étiquette de classement ; la renommer corrige une faute ou précise un
  * intitulé (« Kermesse » → « Kermesse de juin ») sans changer ni montant, ni
- * date, ni compte, ni sens — rien de ce que l'immuabilité protège. L'interdire
+ * date, ni compte, ni sens — rien de ce que la validation verrouille. L'interdire
  * obligerait à dédoubler la catégorie, et couperait en deux l'historique
  * qu'elle sert précisément à regrouper. Le journal garde l'ancien et le
  * nouveau nom : un rapport imprimé avant le changement s'explique.
@@ -761,7 +965,8 @@ export async function updateAccountingCategory(
  * voit ; soit elle arrive ensuite, et ne trouve plus la catégorie. Compté hors
  * verrou, le contrôle laissait passer une écriture validée entre les deux, et
  * la clé étrangère (`on delete set null`) la détachait de sa catégorie : c'était
- * modifier, sans le dire, une écriture immuable.
+ * déclasser une écriture validée sans le dire. Sa catégorie se corrige, mais
+ * par `updateAccountingEntry`, qui le consigne au journal.
  *
  * Tous statuts confondus : un brouillon rangé sous cette catégorie perdrait
  * lui aussi son classement. Une catégorie qui a servi se désactive.

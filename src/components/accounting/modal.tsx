@@ -34,9 +34,12 @@ export function AccountingModal({
     document.body.style.overflow = "hidden";
     const opener = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
+    // Un champ grisé (sens, date ou montant d'une écriture validée) ne prend
+    // pas le curseur : il va au premier champ qu'on peut encore modifier.
     (
-      panel?.querySelector<HTMLElement>("[data-autofocus], form select, form input, form textarea") ??
-      panel
+      panel?.querySelector<HTMLElement>(
+        "[data-autofocus], form select:not(:disabled), form input:not(:disabled), form textarea:not(:disabled)",
+      ) ?? panel
     )?.focus();
 
     function onKeyDown(event: KeyboardEvent) {

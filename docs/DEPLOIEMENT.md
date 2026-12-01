@@ -251,15 +251,25 @@ supprime pas : elle se désactive, l'historique reste classé.
   compte ou sans compte), l'écran demande de trancher : c'est la même opération
   (rattachement, l'écriture existante n'est pas modifiée), importer quand même,
   ou ne pas importer. Rien n'est enregistré tant qu'un doute reste ouvert.
-- **Enregistrement** : les écritures sont créées en brouillon (ou validées si
-  on le choisit), avec le libellé, les détails bancaires et la date de valeur en
-  notes. Un retrait ou un versement d'espèces peut passer une écriture miroir en
-  caisse. Si les écritures ont changé entre l'analyse et l'enregistrement (autre
+- **Enregistrement** : les écritures sont créées **validées d'office**, avec le
+  libellé, les détails bancaires et la date de valeur en notes : le relevé de la
+  banque fait foi du mouvement, et l'import ne l'accepte que si les soldes
+  concordent. Elles comptent donc aussitôt dans la trésorerie et les totaux.
+  Un retrait ou un versement d'espèces peut passer une écriture miroir en
+  caisse, validée elle aussi. Si les écritures ont changé entre l'analyse et l'enregistrement (autre
   import, saisie manuelle), l'enregistrement est refusé et l'analyse doit être
   relancée.
-- **Annulation** : un import s'annule tant que toutes ses écritures sont au
-  brouillon ; ses brouillons sont supprimés et ses opérations redeviennent
-  importables. Les écritures seulement rattachées ne sont pas touchées.
+- **Après l'import** : une écriture validée se complète encore dans ce qui la
+  décrit — catégorie, événement, libellé, tiers, mode de paiement, référence,
+  notes, justificatif — et chaque modification laisse une ligne au journal
+  d'audit, avec la valeur d'avant et celle d'après. Ce qui fait le mouvement
+  (montant, date, sens, compte) ne change plus : une erreur se corrige par une
+  écriture corrective. Le filtre « Validées sans justificatif » retrouve d'un
+  clic celles qui attendent leur pièce.
+- **Annulation** : seul un import qui n'a créé aucune écriture (opérations
+  rattachées ou écartées) s'annule ; ses opérations redeviennent importables.
+  Un import qui a créé des écritures ne s'annule plus, puisqu'elles sont
+  validées : c'est la contrepartie de la validation d'office.
 - **Fichiers** : les PDF restent dans les pièces privées de la comptabilité
   (volume des fichiers téléversés, lecture réservée aux administrateurs) comme
   preuve de ce qui a été importé. Un relevé téléversé mais jamais importé est
@@ -267,12 +277,13 @@ supprime pas : elle se désactive, l'historique reste classé.
   (`UPLOAD_ORPHAN_MAX_AGE_HOURS`, 24 h par défaut).
 - **Plafonds** : 60 analyses et 30 enregistrements par heure et par
   administrateur, 12 relevés par envoi.
-- **Rapprochement après coup** : une écriture importée encore au brouillon peut
-  être rattachée à une écriture saisie auparavant (un paiement par carte avec
-  son ticket, par exemple) : l'opération du relevé passe sur elle et le
-  brouillon importé est supprimé. La date d'achat imprimée dans le libellé des
-  paiements par carte (« PAIEMENT CB 2206 ») sert aussi à reconnaître ces
-  écritures dès l'import.
+- **Rapprochement** : c'est à l'import que se décide si une opération du
+  relevé est la même qu'une écriture saisie auparavant (un paiement par carte
+  avec son ticket, par exemple) : l'écran le demande dès qu'une écriture lui
+  ressemble, et la date d'achat imprimée dans le libellé des paiements par
+  carte (« PAIEMENT CB 2206 ») sert à les reconnaître. Le rattachement après
+  coup ne vaut que pour les écritures importées restées au brouillon — celles
+  des imports antérieurs à la validation d'office.
 
 #### Boîte à justificatifs
 

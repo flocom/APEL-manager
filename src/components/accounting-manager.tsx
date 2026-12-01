@@ -120,8 +120,11 @@ export function AccountingManager({
   const toast = useToast();
   const [query, setQuery] = useState("");
   const [type, setType] = useState<"all" | AccountingEntryView["type"]>("all");
+  // « missing » : les écritures validées qui attendent encore leur
+  // justificatif. Il n'est jamais exigé pour valider ; ce filtre est ce qui
+  // permet de les retrouver ensuite.
   const [status, setStatus] = useState<
-    "all" | AccountingEntryView["status"]
+    "all" | AccountingEntryView["status"] | "missing"
   >("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [workspace, setWorkspace] = useState<
@@ -202,6 +205,9 @@ export function AccountingManager({
     .filter((entry) => entry.type === "expense")
     .reduce((sum, entry) => sum + entry.amountCents, 0);
   const draftCount = entries.filter((entry) => entry.status === "draft").length;
+  const missingAttachmentCount = posted.filter(
+    (entry) => !entry.attachmentUrl,
+  ).length;
   // Justificatifs communs : un même fichier porté par plusieurs écritures,
   // dont la somme doit retrouver le montant du reçu.
   const attachments = useMemo(() => justificatifsAssocies(entries), [entries]);
@@ -230,7 +236,10 @@ export function AccountingManager({
       return (
         (!normalizedQuery || searchContent.includes(normalizedQuery)) &&
         (type === "all" || entry.type === type) &&
-        (status === "all" || entry.status === status) &&
+        (status === "all" ||
+          (status === "missing"
+            ? entry.status === "posted" && !entry.attachmentUrl
+            : entry.status === status)) &&
         (effectiveCategoryFilter === "all" ||
           (effectiveCategoryFilter === "none"
             ? !entry.categoryId
@@ -252,20 +261,33 @@ export function AccountingManager({
     setSubmitting(true);
     const form = new FormData(event.currentTarget);
     const amountInEuros = Number(String(form.get("amount") ?? "0"));
-    const body = {
-      type: form.get("type"),
-      status: form.get("status"),
-      accountId: form.get("accountId") || null,
+    // Ce qui décrit l'écriture : seule part encore modifiable une fois
+    // validée.
+    const description = {
       categoryId: form.get("categoryId") || null,
       eventId: form.get("eventId") || null,
       label: form.get("label"),
-      amountCents: Math.round(amountInEuros * 100),
-      occurredAt: form.get("occurredAt"),
       counterparty: form.get("counterparty") || null,
       paymentMethod: form.get("paymentMethod") || null,
       reference: form.get("reference") || null,
       notes: form.get("notes") || null,
       attachmentUrl: form.get("attachmentUrl") || null,
+    };
+    const locked = editor !== "new" && editor?.status === "posted";
+    const body = {
+      // Écriture validée : sens, statut, compte, montant et date sont grisés,
+      // donc absents du formulaire envoyé, et le serveur les refuserait. Ils
+      // ne partent pas.
+      ...(locked
+        ? {}
+        : {
+            type: form.get("type"),
+            status: form.get("status"),
+            accountId: form.get("accountId") || null,
+            amountCents: Math.round(amountInEuros * 100),
+            occurredAt: form.get("occurredAt"),
+          }),
+      ...description,
       ...(editor !== "new" && editor ? { version: editor.version } : {}),
     };
 
@@ -412,7 +434,13 @@ export function AccountingManager({
 
       {editor && (
         <AccountingModal
-          title={editor === "new" ? "Ajouter une écriture" : "Modifier l’écriture"}
+          title={
+            editor === "new"
+              ? "Ajouter une écriture"
+              : editor.status === "posted"
+                ? "Compléter l’écriture validée"
+                : "Modifier l’écriture"
+          }
           busy={submitting}
           onClose={() => setEditor(null)}
         >
@@ -499,18 +527,21 @@ export function AccountingManager({
               </label>
               <Select
                 id="accounting-status"
-                className="xl:w-40"
+                // Assez large pour « Validées sans justificatif » sur une ligne.
+                className="xl:w-60"
                 value={status}
                 onChange={(event) =>
                   setStatus(
                     event.target.value as
                       | "all"
-                      | AccountingEntryView["status"],
+                      | AccountingEntryView["status"]
+                      | "missing",
                   )
                 }
               >
                 <option value="all">Tous les statuts</option>
                 <option value="posted">Validées</option>
+                <option value="missing">Validées sans justificatif</option>
                 <option value="draft">Brouillons</option>
               </Select>
               <label className="sr-only" htmlFor="accounting-category">
@@ -647,6 +678,23 @@ export function AccountingManager({
         <>
           <p className="text-sm font-medium text-slate-500">
             {filtered.length} écriture{filtered.length > 1 ? "s" : ""}
+            {status === "missing"
+              ? ` validée${filtered.length > 1 ? "s" : ""} sans justificatif`
+              : ""}
+            {status !== "missing" && missingAttachmentCount > 0 && (
+              <>
+                {" · "}
+                <button
+                  type="button"
+                  onClick={() => setStatus("missing")}
+                  className="font-semibold text-brand-700 underline underline-offset-2 hover:text-brand-900"
+                >
+                  {missingAttachmentCount === 1
+                    ? "1 validée sans justificatif"
+                    : `${missingAttachmentCount} validées sans justificatif`}
+                </button>
+              </>
+            )}
           </p>
           <div className="space-y-3 md:hidden">
             {filtered.map((entry) => (
@@ -833,9 +881,20 @@ export function AccountingManager({
                         </div>
                       ) : (
                         <div className="flex flex-wrap items-center justify-end gap-1">
-                          {/* Une écriture validée peut encore recevoir le
-                              justificatif qui lui manque : il ne touche à
-                              rien de ce que la validation verrouille. */}
+                          {/* Une écriture validée se complète encore :
+                              catégorie, événement, libellé, justificatif…
+                              Montant, date, sens et compte sont verrouillés,
+                              et grisés dans le formulaire. */}
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            icon={Pencil}
+                            onClick={() => setEditor(entry)}
+                            title="Compléter ou corriger la catégorie, l’événement, le libellé, le tiers, la référence, les notes ou le justificatif. Le montant, la date, le sens et le compte ne se modifient plus."
+                          >
+                            Modifier
+                          </Button>
                           {canAttachReceipt(entry) && (
                             <Button
                               type="button"
@@ -848,9 +907,6 @@ export function AccountingManager({
                               Associer un justificatif
                             </Button>
                           )}
-                          <Badge color="slate" icon={LockKeyhole}>
-                            Verrouillée
-                          </Badge>
                         </div>
                       )}
                     </td>
@@ -1114,9 +1170,19 @@ function AccountingMobileCard({
         ) : (
           <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
             <p className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-              <LockKeyhole className="h-4 w-4" aria-hidden="true" />
-              Écriture validée et verrouillée
+              <LockKeyhole className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Écriture validée : montant, date, sens et compte verrouillés
             </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              icon={Pencil}
+              onClick={onEdit}
+              className="w-full"
+            >
+              Modifier
+            </Button>
             {onAttachReceipt && (
               <Button
                 type="button"
@@ -1135,6 +1201,10 @@ function AccountingMobileCard({
     </Card>
   );
 }
+
+/** Champ verrouillé d'une écriture validée : grisé, pour qu'il se lise comme tel. */
+const LOCKED_FIELD =
+  "disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-100";
 
 function AccountingEntryForm({
   entry,
@@ -1158,6 +1228,10 @@ function AccountingEntryForm({
   const availableAccounts = accounts.filter(
     (account) => account.isActive || account.id === entry?.accountId,
   );
+  // Écriture validée : ce qui fait le mouvement d'argent (sens, date,
+  // montant, compte) est grisé ; ce qui le décrit se complète encore. Le
+  // serveur applique la même règle (`updateAccountingEntry`).
+  const locked = entry?.status === "posted";
   // Sens et catégorie sont liés : le serveur refuse une catégorie de
   // dépenses sur une recette. Le sens est donc contrôlé, et la liste des
   // catégories suit.
@@ -1173,11 +1247,32 @@ function AccountingEntryForm({
 
   return (
     <form onSubmit={onSubmit} className="space-y-6 p-5 sm:p-6">
+      {locked && (
+        <p
+          id="entry-locked-note"
+          className="flex items-start gap-3 rounded-xl border-2 border-slate-200 bg-slate-50 p-3 text-sm leading-6 text-slate-700"
+        >
+          <LockKeyhole
+            className="mt-1 h-4 w-4 shrink-0 text-slate-500"
+            aria-hidden="true"
+          />
+          <span>
+            Cette écriture est validée : son montant, sa date, son sens et son
+            compte ne se modifient plus, car c’est le relevé ou la pièce qui
+            fait foi. Vous pouvez encore compléter ou corriger tout le reste
+            (catégorie, événement, libellé, tiers, justificatif…) ; chaque
+            modification est consignée au journal.
+          </span>
+        </p>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Type" htmlFor="entry-type">
           <Select
             id="entry-type"
             name="type"
+            disabled={locked}
+            aria-describedby={locked ? "entry-locked-note" : undefined}
+            className={LOCKED_FIELD}
             value={entryType}
             onChange={(event) => {
               const next = event.currentTarget
@@ -1195,6 +1290,9 @@ function AccountingEntryForm({
           <Select
             id="entry-status"
             name="status"
+            disabled={locked}
+            aria-describedby={locked ? "entry-locked-note" : undefined}
+            className={LOCKED_FIELD}
             defaultValue={entry?.status ?? "draft"}
           >
             <option value="posted">Validée</option>
@@ -1207,6 +1305,9 @@ function AccountingEntryForm({
             name="occurredAt"
             type="date"
             required
+            disabled={locked}
+            aria-describedby={locked ? "entry-locked-note" : undefined}
+            className={LOCKED_FIELD}
             defaultValue={
               dateInput(entry?.occurredAt ?? null) ||
               toDateInput(new Date())
@@ -1219,6 +1320,9 @@ function AccountingEntryForm({
             name="amount"
             type="number"
             required
+            disabled={locked}
+            aria-describedby={locked ? "entry-locked-note" : undefined}
+            className={LOCKED_FIELD}
             min="0.01"
             step="0.01"
             inputMode="decimal"
@@ -1249,6 +1353,9 @@ function AccountingEntryForm({
           <Select
             id="accountId"
             name="accountId"
+            disabled={locked}
+            aria-describedby={locked ? "entry-locked-note" : undefined}
+            className={LOCKED_FIELD}
             defaultValue={entry?.accountId ?? ""}
           >
             <option value="">Sans compte affecté</option>

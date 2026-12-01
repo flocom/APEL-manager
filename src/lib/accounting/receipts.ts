@@ -14,12 +14,14 @@
  * est. Le reçu a pu quitter la boîte avec la première écriture ; la suivante
  * reprend alors le justificatif de celle-ci.
  *
- * Une écriture qui a déjà un justificatif n'en reçoit pas d'autre : on ne
- * remplace pas une pièce sans le voir. Une écriture validée, elle, peut encore
- * recevoir celui qui lui manque — le justificatif ne change ni le montant, ni
- * la date, ni le compte, donc rien de ce que la validation verrouille (le FEC
- * n'en porte pas trace : sa date de validation, tirée de `updatedAt`, ne
- * bouge pas).
+ * Depuis la boîte, une écriture qui a déjà un justificatif n'en reçoit pas
+ * d'autre : on ne remplace pas une pièce sans le voir. Le remplacement se fait
+ * depuis le formulaire de l'écriture, où la pièce en place est affichée ; celle
+ * d'une écriture validée revient alors dans la boîte, d'où un autre reçu peut
+ * prendre sa place. Une écriture validée peut en effet recevoir, ou changer,
+ * son justificatif — il ne touche ni au montant, ni à la date, ni au sens, ni
+ * au compte, donc à rien de ce que la validation verrouille (le FEC n'en porte
+ * pas trace : sa date de validation, tirée de `updatedAt`, ne bouge pas).
  *
  * Ce module est pur : la fenêtre d'association et le serveur partagent ces
  * types et ce classement.

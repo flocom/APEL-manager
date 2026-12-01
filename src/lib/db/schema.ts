@@ -1023,9 +1023,9 @@ export const bankStatementImports = pgTable(
  * traitée n'est jamais importée deux fois, même si le relevé est redéposé.
  * Garder aussi les lignes écartées, c'est ne pas reposer la question.
  *
- * L'écriture n'est jamais modifiée par ce rattachement : une écriture validée
- * est immuable. La suppression d'un brouillon importé laisse la ligne, sans
- * écriture.
+ * L'écriture n'est jamais modifiée par ce rattachement : le mouvement d'une
+ * écriture validée (montant, date, sens, compte) ne change plus. La
+ * suppression d'un brouillon importé laisse la ligne, sans écriture.
  */
 export const bankStatementLines = pgTable(
   "bank_statement_lines",
@@ -1525,8 +1525,8 @@ export const annualReviews = pgTable(
  * remise de chèques en banque fait de même. Une écriture couvre donc N
  * adhérents, chacun pour sa part.
  *
- * L'affectation reste modifiable sur une écriture validée, alors que
- * l'écriture elle-même est immuable — et ce n'est pas une entorse : rattacher
+ * L'affectation reste modifiable sur une écriture validée, alors que son
+ * mouvement ne change plus — et ce n'est pas une entorse : rattacher
  * une adhésion ne change ni le montant, ni la date, ni le compte. C'est la
  * marque de rapprochement qu'on porte en face d'une ligne de relevé, une fois
  * qu'on a compris à quoi elle correspond.

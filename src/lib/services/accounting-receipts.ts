@@ -298,13 +298,14 @@ export const ECRITURES_PAR_RECU_MAX = 50;
  * devient le justificatif de chacune, et la somme de leurs montants doit
  * retrouver celle du reçu — l'écran le montre pendant le choix.
  *
- * Seule entorse à l'immuabilité des écritures validées : une écriture
- * `posted` sans justificatif peut recevoir le sien, parce que le justificatif
- * ne change rien de ce que la validation verrouille (montant, date, compte,
- * catégorie ; le FEC n'en porte pas trace). L'entorse s'arrête là :
- * `attachmentUrl` passe de vide à ce reçu, jamais d'un fichier à un autre —
- * on ne remplace pas une pièce sans la voir. `updateAccountingEntry`, lui,
- * continue de refuser toute modification d'une écriture validée.
+ * Une écriture validée (`posted`) sans justificatif peut recevoir le sien : le
+ * justificatif décrit l'écriture, il ne change rien de ce que la validation
+ * verrouille (montant, date, sens, compte ; le FEC n'en porte pas trace). Ici,
+ * `attachmentUrl` passe de vide à ce reçu, jamais d'un fichier à un autre — on
+ * ne remplace pas une pièce sans la voir. Remplacer ou retirer le justificatif
+ * d'une écriture, validée ou non, se fait depuis son formulaire
+ * (`updateAccountingEntry`), où la pièce en place est sous les yeux ; celle
+ * d'une écriture validée revient alors dans la boîte.
  *
  * Tout ou rien : si l'une des écritures a disparu ou reçu un justificatif
  * entre-temps, aucune n'est modifiée et le reçu reste dans la boîte. Les
@@ -498,6 +499,11 @@ type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * avec le libellé, le montant et la date de l'écriture, prêt à être associé de
  * nouveau. Un lien externe (https) n'est pas un fichier conservé ici : il n'y
  * a rien à garder.
+ *
+ * Même chose pour la pièce qu'on remplace ou retire sur une écriture validée
+ * (`remplacement`) : l'écriture reste, mais sa pièce d'avant ne doit pas
+ * disparaître avec la correction. Elle revient alors telle qu'un reçu qu'on
+ * vient de déposer, sans rien reprendre de l'écriture.
  */
 export async function remettreJustificatifDansLaBoite(
   tx: Transaction,
@@ -506,7 +512,7 @@ export async function remettreJustificatifDansLaBoite(
     "id" | "attachmentUrl" | "label" | "amountCents" | "occurredAt"
   >,
   actor: AuditActor,
-  motif: "suppression" | "annulation_import" | "rattachement",
+  motif: "suppression" | "annulation_import" | "rattachement" | "remplacement",
   /**
    * Écritures qui disparaissent avec celle-ci (l'annulation d'un import en
    * efface plusieurs) : elles ne comptent pas comme gardant le fichier.
@@ -531,6 +537,11 @@ export async function remettreJustificatifDansLaBoite(
   if (autre) return null;
   const fichier = await describeStoredUpload(entry.attachmentUrl);
   if (!fichier) return null;
+  // Une pièce qu'on retire d'une écriture qui reste n'était peut-être pas la
+  // sienne : elle revient sans libellé, montant ni date, plutôt qu'avec ceux
+  // de cette écriture — la boîte la lui reproposerait en tête, et comparerait
+  // son montant à celui de la prochaine.
+  const deLEcriture = motif !== "remplacement";
   const [row] = await tx
     .insert(accountingReceipts)
     .values({
@@ -538,9 +549,9 @@ export async function remettreJustificatifDansLaBoite(
       filename: fichier.filename,
       contentType: fichier.contentType,
       sizeBytes: fichier.size,
-      label: entry.label.slice(0, 200),
-      amountCents: entry.amountCents > 0 ? entry.amountCents : null,
-      receiptDate: entry.occurredAt,
+      label: deLEcriture ? entry.label.slice(0, 200) : null,
+      amountCents: deLEcriture && entry.amountCents > 0 ? entry.amountCents : null,
+      receiptDate: deLEcriture ? entry.occurredAt : null,
       uploadedBy: actor.userId,
     })
     .onConflictDoNothing({ target: accountingReceipts.fileUrl })
